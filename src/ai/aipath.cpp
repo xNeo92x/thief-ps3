@@ -332,6 +332,17 @@ STDMETHODIMP_(int) cAIPath::UpdateTargetEdge(const mxs_vector &fromPt, const mxs
       return 0;
    }
 
+   // On the last edge and with a free way to the destination the AI walks
+   // straight to it (see cAILocoAction::GenerateSuggestions), which can take it
+   // through cells beside the path. The edge need not be visible from there:
+   // looking back for it sent the AI in circles before its destination, as the
+   // sparring partner of Thief Gold's training mission.
+   if (!MoreEdges() && IsDestVisible(fromPt, startCell, nStressBits))
+   {
+      m_nBlockedLookback = 0;
+      return 0;
+   }
+
    do
    {
       if (AIIsEdgeVisible(fromPt, startCell, *pCurEdge, kAIOK_Walk | nStressBits | nLocalStressBits, m_pControl))
