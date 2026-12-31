@@ -3,6 +3,7 @@
 // The game data lies in USRDIR/THIEF. USRDIR/arguments.txt may hold arguments
 // for the engine, one per line (for example quickstart=MISS1.MIS), and a line
 // commands=... with console commands for the first frame (ps3_events.h).
+// USRDIR/once.txt is the same for the next start only (tools/ps3/ps3.py).
 #include "ps3_events.h"
 #include "ps3_files.h"
 
@@ -41,13 +42,12 @@ constexpr u32 kEngineStack = 4 * 1024 * 1024;
 
 std::vector<std::string> s_arguments;
 
-void ReadArguments()
+void ReadArguments(const char *name)
 {
-   s_arguments.push_back(PS3_USR_DIR "/EBOOT.BIN");
-   FILE *file = fopen(PS3_USR_DIR "/arguments.txt", "r");
+   FILE *file = fopen(name, "r");
    if (!file)
       return;
-   char line[256];
+   static char line[4096];     // a list of commands can be long
    while (fgets(line, sizeof(line), file))
    {
       line[strcspn(line, "\r\n")] = 0;
@@ -141,7 +141,10 @@ int main(int, const char **)
    Ps3CrashInit();
    Ps3SystemInit();
    Ps3Log("[main] Thief Gold for the PS3, built " __DATE__ " " __TIME__ ", %u MB free\n", Ps3FreeMemory() >> 20);
-   ReadArguments();
+   s_arguments.push_back(PS3_USR_DIR "/EBOOT.BIN");
+   ReadArguments(PS3_USR_DIR "/arguments.txt");
+   ReadArguments(PS3_USR_DIR "/once.txt");
+   remove(PS3_USR_DIR "/once.txt");
    for (size_t i = 1; i < s_arguments.size(); ++i)
       Ps3Log("[main] argument %s\n", s_arguments[i].c_str());
 

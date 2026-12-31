@@ -20,6 +20,7 @@
 #include <resapi.h>
 #include <storeapi.h>
 #include <binrstyp.h>
+#include <diskorder.h>
 
 // Must be last header 
 #include <dbmem.h>
@@ -31,7 +32,7 @@
 #endif // EDITOR
 
 //#define SONGFREAD(f, x) fread (&(x), sizeof(x), 1, (f))
-#define SONGREAD(p, x) { memcpy (&x, p, sizeof(x)); p += sizeof(x); }
+#define SONGREAD(p, x) { memcpy (&x, p, sizeof(x)); p += sizeof(x); DiskOrder (&x); }
 
 //
 // Everything but load (binary) is editor-only

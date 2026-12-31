@@ -15,6 +15,9 @@
 #include <dev2d.h>
 #include <r3d.h>
 #include <mdutil.h>
+#ifdef DARK_PLATFORM_PS3
+#include <render_backend.h>
+#endif
 #include <math.h>
 
 static uchar closest_col(float r,float g,float b,uchar *pal)
@@ -303,6 +306,9 @@ void md_mipmap_render_pgon(mds_pgon *p, r3s_phandle *v,grs_bitmap *bm, ulong col
       pix_area = (float)(v1->grp.sx - v0->grp.sx)*(float)(v2->grp.sy - v1->grp.sy);
       pix_area -= (float)(v2->grp.sx - v1->grp.sx)*(float)(v1->grp.sy - v0->grp.sy);
       pix_area *= mipmap_detail / (65536.0f*65536.0f);
+#ifdef DARK_PLATFORM_PS3
+      pix_area *= RenderBackendGetPixelScale() * RenderBackendGetPixelScale();
+#endif
 
       t_area = (v1->grp.u - v0->grp.u)*(v2->grp.v - v1->grp.v);
       t_area -= (v2->grp.u - v1->grp.u)*(v1->grp.v - v0->grp.v);

@@ -1,4 +1,6 @@
 // The engine's "window" is the whole TV picture, see display_window.h.
+#include "ps3_render.h"
+
 #include <display_window.h>
 #include <render_backend.h>
 
@@ -29,8 +31,8 @@ void SDLDisplayGetWindowMetrics(int *clientWidth, int *clientHeight, int *drawab
 {
    if (clientWidth && clientHeight)
    {
-      *clientWidth = 1920;
-      *clientHeight = 1080;
+      *clientWidth = kPs3CanvasWidth;
+      *clientHeight = kPs3CanvasHeight;
    }
    if (drawableWidth && drawableHeight)
    {

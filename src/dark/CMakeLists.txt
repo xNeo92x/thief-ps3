@@ -93,6 +93,9 @@ set(dark_dark_sources
 if(PS3)
   list(APPEND dark_dark_sources bowaim.cpp)
 endif()
+if(DARK_TEST_COMMANDS)
+  list(APPEND dark_dark_sources "${PROJECT_SOURCE_DIR}/ps3/engine/ps3_test.cpp")
+endif()
 
 target_sources(dark_game_core PRIVATE ${dark_dark_sources})
 if(TARGET dark_dromed_core)

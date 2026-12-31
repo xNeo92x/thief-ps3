@@ -36,6 +36,8 @@ shift $((OPTIND - 1))
 target=$1; shift
 
 export XDG_CONFIG_HOME=$RPCS3_DIR/config XDG_CACHE_HOME=$RPCS3_DIR/cache
+# No sound on this computer: the emulator does not reach its sound server.
+export PULSE_SERVER=unix:/nonexistent PIPEWIRE_REMOTE=nonexistent
 home=$XDG_CONFIG_HOME/rpcs3
 app=$home/dev_hdd0/game/$title
 mkdir -p "$app/USRDIR"
@@ -52,7 +54,7 @@ Core:
   Max LLVM Compile Threads: 14
   LLVM Precompilation: false
 Video:
-  Renderer: $renderer
+  Renderer: "$renderer"
   Resolution: 1920x1080
   Aspect ratio: 16:9
   Frame limit: Auto
@@ -63,7 +65,7 @@ Video:
   VSync: false
   Shader Compiler Threads: 4
 Audio:
-  Renderer: Null
+  Renderer: "Null"
 Input/Output:
   Keyboard: "Null"
   Mouse: "Null"

@@ -4,6 +4,7 @@
 #include <platform_io.h>
 
 #include "ps3_files.h"
+#include "ps3_render.h"
 
 #include <ps3_base.h>
 #include <ps3_thread.h>
@@ -31,22 +32,17 @@
 
 // ---- Display ------------------------------------------------------------------
 
-// The engine draws its 2D parts (menus, HUD) on a canvas of this size, which
-// the RSX scales to 1920x1080. 3D is drawn with all 1920x1080 pixels.
-constexpr int kCanvasWidth = 854;
-constexpr int kCanvasHeight = 480;
-
 int PlatformGetDisplayModes(ePlatformDisplayScope, sPlatformDisplayMode *modes, int capacity,
    int *native_width, int *native_height)
 {
    if (native_width)
-      *native_width = kCanvasWidth;
+      *native_width = kPs3CanvasWidth;
    if (native_height)
-      *native_height = kCanvasHeight;
+      *native_height = kPs3CanvasHeight;
    if (modes && capacity > 0)
    {
-      modes[0].width = kCanvasWidth;
-      modes[0].height = kCanvasHeight;
+      modes[0].width = kPs3CanvasWidth;
+      modes[0].height = kPs3CanvasHeight;
       modes[0].bit_depth = 32;
       return 1;
    }
@@ -168,9 +164,13 @@ int PlatformPopupMenu(const char *const *, int, int, int)
    return 0;
 }
 
+// Counts from the start of the program: a console that has been on for days would
+// give numbers that no longer fit into the engine's floats. Not from 0, because
+// the engine takes a 0 for "long ago" (MIN_REFIRE in ambient.c).
 uint32 PlatformMilliseconds(void)
 {
-   return (uint32)(Ps3Ticks() / (PS3_TIMEBASE_HZ / 1000));
+   static const uint64_t start = Ps3Ticks();
+   return 10000 + (uint32)((Ps3Ticks() - start) / (PS3_TIMEBASE_HZ / 1000));
 }
 
 void PlatformSuspendApplicationClock(void)

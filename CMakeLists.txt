@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
 project(DarkEngine LANGUAGES C CXX)
 
+# Commands for tests in the running game, also for comparisons with the PC version.
+option(DARK_TEST_COMMANDS "Compile ps3/engine/ps3_test.cpp" ${PS3})
+
 # The PlayStation 3 port has its own backends and needs none of the desktop
 # libraries (SDL, Vulkan, OpenAL, FFmpeg).
 if(PS3)

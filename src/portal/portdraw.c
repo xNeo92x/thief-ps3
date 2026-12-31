@@ -30,6 +30,9 @@
 #include <wrdbrend.h>
 
 #include <profile.h>
+#ifdef DARK_PLATFORM_PS3
+#include <render_backend.h>
+#endif
 
 #ifdef DBG_ON
   #define STATIC
@@ -139,6 +142,9 @@ void portal_mip_setup(float zoom)
 {
    portal_detail_2 = portal_detail_level * portal_detail_level;
    pixel_scale = zoom * grd_bm.w * (1.0 / 128.0);
+#ifdef DARK_PLATFORM_PS3
+   pixel_scale *= RenderBackendGetPixelScale();
+#endif
    pixel_scale_2 = pixel_scale * pixel_scale;
 
    dot_clamp_2 = dot_clamp * dot_clamp;

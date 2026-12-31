@@ -4,6 +4,7 @@
 #include "../base/ps3_thread.h"
 #include "../gfx/debug_text.h"
 #include "../gfx/rsx_device.h"
+#include "sound_test.h"
 
 #include <altivec.h>
 #include <io/pad.h>
@@ -496,6 +497,8 @@ int main(int argc, const char **argv)
             limit = atoi(line + 6);
          else if (!strcmp(line, "crash"))
             *(volatile int *)16 = 1;
+         else if (!strcmp(line, "sound") || !strcmp(line, "sound loud"))
+            TestSound(line[5] != 0);
          else if (!strcmp(line, "align"))
             AlignmentTest();
          else if (!strcmp(line, "shot"))

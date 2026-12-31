@@ -31,6 +31,8 @@
 
 #include "imaadpcm.h"
 
+#include <diskorder.h>
+
 static int indextab[16] = {-1,-1,-1,-1, 2, 4, 6, 8,
 			     -1,-1,-1,-1, 2, 4, 6, 8};
 
@@ -51,6 +53,57 @@ static int steptab[89]={
 			   9493,10442,11487,12635,13899,15289,16818,
 			   18500,20350,22385,24623,27086,29794,32767
 			   };
+
+/*
+ * The decompressor's tables combined: for every step and code the change of
+ *  the sample << 11, and in bits 4-10 the step that follows
+ */
+namespace
+{
+
+const int kNumSteps = 89;
+
+struct sDecodeTable
+{
+   int entry[kNumSteps * 16];
+
+   sDecodeTable()
+   {
+      for (int index = 0; index < kNumSteps; index++) {
+         for (int code = 0; code < 16; code++) {
+            const int step = steptab[index];
+            int diff = step >> 3;
+            if (code & 4)       diff += step;
+            if (code & 2)       diff += (step >> 1);
+            if (code & 1)       diff += (step >> 2);
+            if (code & 8)       diff = -diff;
+            int next = index + indextab[code];
+            if (next < 0) next = 0;
+            else if (next >= kNumSteps) next = kNumSteps - 1;
+            entry[index * 16 + code] = diff * 2048 + next * 16;
+         }
+      }
+   }
+};
+
+const sDecodeTable decodeTable;
+
+/* the next sample; "step" is the index into steptab * 16 */
+inline int
+DecodeSample( int code, int sample, int *step )
+{
+   const int entry = decodeTable.entry[*step + code];
+
+   *step = entry & 0x7f0;
+   sample += entry >> 11;
+   if (sample > 32767)				/* check for overflow */
+      sample = 32767;
+   else if (sample < -32768)
+      sample = -32768;
+   return sample;
+}
+
+} // namespace
 
 
 IMAADPCM::IMAADPCM( void )
@@ -232,56 +285,56 @@ IMAADPCM::Decompress(
                      long        numSamples
                      )
 {
-   int inByteIndex, outSampleIndex;
-   int code;                /* 4-bit quantized difference */ 
-   long diff;               /* difference between 2 consecutive samples */
-   int step;                /* step sizes at encoding and decoding portion */
+   // NOTE: The nybble order for PCs is opposite from Unix
+   // Unix has high nybble first, PCs have low nybble first
+   const unsigned char *in = (const unsigned char *) inBlock;
+   short *out = outBlock;
+   int sample = mPredictedSample;
+   int step = mIndex * 16;
 
-   inByteIndex = 0;
-
-   /* process buffer */
-   for (outSampleIndex = 0; outSampleIndex < numSamples; outSampleIndex++)    {
-
-      // NOTE: The nybble order for PCs is opposite from Unix
-      // Unix has high nybble first, PCs have low nybble first
-      /* fetch a nybble code to decompress */
-      if ( mNybbleToggle ) {
-         //      code = mSpareNybble & 0xF;
-         code = (mSpareNybble & 0xF0) >> 4;
-         inByteIndex++;
-      } else {
-         mSpareNybble = inBlock[ inByteIndex ];
-         code = mSpareNybble & 0xF;
-         //      code = (mSpareNybble & 0xF0) >> 4;
-      }
-      mNybbleToggle ^= 1;
-
-      /* compute new sample estimate mPredictedSample */
-      diff = 0;
-      step = steptab[mIndex];
-      if (code & 4)       diff += step;
-      if (code & 2)       diff += (step >> 1);
-      if (code & 1)       diff += (step >> 2);
-      diff += step >> 3;
-      if (code & 8)       diff = -diff;
-      mPredictedSample += diff;
-
-      if (mPredictedSample > 32767)				/* check for overflow */
-         mPredictedSample = 32767;
-      else if (mPredictedSample < -32768)
-         mPredictedSample = -32768;
-
-      /* compute new stepsize step */
-      mIndex += indextab[code];
-      if (mIndex < 0) mIndex = 0;
-      else if (mIndex > 88) mIndex = 88;
-
-      /* output predicted sample */
-      outBlock[outSampleIndex] = (short) mPredictedSample;
+   if ( mNybbleToggle && numSamples > 0 ) {
+      // the second half of a byte
+      sample = DecodeSample( (mSpareNybble >> 4) & 0xF, sample, &step );
+      *out++ = (short) sample;
+      in++;
+      mNybbleToggle = 0;
+      numSamples--;
+   }
+   for (; numSamples >= 2; numSamples -= 2) {
+      const int code = *in++;
+      sample = DecodeSample( code & 0xF, sample, &step );
+      *out++ = (short) sample;
+      sample = DecodeSample( code >> 4, sample, &step );
+      *out++ = (short) sample;
+   }
+   if ( numSamples > 0 ) {
+      // the first half of a byte
+      mSpareNybble = *in;
+      sample = DecodeSample( mSpareNybble & 0xF, sample, &step );
+      *out = (short) sample;
+      mNybbleToggle = 1;
    }
 
+   mPredictedSample = sample;
+   mIndex = step >> 4;
+
    // return # of bytes consumed (not including partially consumed)
-   return inByteIndex;
+   return (long) (in - (const unsigned char *) inBlock);
+}
+
+
+//
+// start with the header of a block, returns the block's first sample
+//
+static short
+ReadBlockHeader( const char *pInBuff, IMAADPCM *pDecomp )
+{
+   IMAHeaderWord header;
+
+   memcpy( &header, pInBuff, sizeof(header) );
+   header.curValue = (short) DiskValue16( (uint16_t) header.curValue );
+   pDecomp->Init( header.curValue, header.stepIndex < kNumSteps ? header.stepIndex : kNumSteps - 1 );
+   return header.curValue;
 }
 
 
@@ -296,8 +349,7 @@ DecompressIMABlock(
                    int           nChannels
                    )
 {
-   IMAADPCM       leftDecomp, rightDecomp;
-   IMAHeaderWord  *pIMAHdr = (IMAHeaderWord*)pInBuff;
+   IMAADPCM       leftDecomp;
 
    // Each block starts with a IMAHeaderWord, which contains
    // the predicted first sample of the block and the stepsize
@@ -306,16 +358,13 @@ DecompressIMABlock(
        // decompress a block
       switch( nChannels ) {
          case 1:
-            pOutBuff[0] = pIMAHdr->curValue;
-            leftDecomp.Init( pIMAHdr->curValue, pIMAHdr->stepIndex );
+            pOutBuff[0] = ReadBlockHeader( pInBuff, &leftDecomp );
             leftDecomp.Decompress( pInBuff + sizeof(IMAHeaderWord),
                                    pOutBuff + 1, nSamples - 1 );
             break;
          case 2:
             // stereo - channels are interleaved every 8 samples
             // TBD!
-            leftDecomp.Init( pIMAHdr->curValue, pIMAHdr->stepIndex );
-            rightDecomp.Init( pIMAHdr->curValue, pIMAHdr->stepIndex );
             break;
          default:
             return -1;
@@ -337,7 +386,6 @@ DecompressIMABlockPartial( char           *pInBuff,
                            uint32         *pState )
 {
    IMAADPCM       decomp;
-   IMAHeaderWord  *pIMAHdr;
    long bytesEaten;
 
    // decompress a block
@@ -345,13 +393,9 @@ DecompressIMABlockPartial( char           *pInBuff,
       // This is first fetch in this block, so we must set
       // the decompressor state from the header word at the
       // start of the block
-      pIMAHdr = (IMAHeaderWord *) pInBuff;
-      pOutBuff[0] = pIMAHdr->curValue;
-      if ( nSamples > 1 ) {
-         decomp.Init( pIMAHdr->curValue, pIMAHdr->stepIndex );
-         bytesEaten = decomp.Decompress( pInBuff + sizeof(IMAHeaderWord),
-                                         pOutBuff + 1, nSamples - 1 );
-      }
+      pOutBuff[0] = ReadBlockHeader( pInBuff, &decomp );
+      bytesEaten = decomp.Decompress( pInBuff + sizeof(IMAHeaderWord),
+                                      pOutBuff + 1, nSamples - 1 );
       // save the decompressor state for future calls
       *pState = decomp.GetState();
       pInBuff += ( sizeof(IMAHeaderWord) + bytesEaten );

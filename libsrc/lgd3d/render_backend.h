@@ -60,6 +60,10 @@ int RenderBackendGetClientSize(int *width, int *height);
 // returns the same current size as RenderBackendGetClientSize.
 int RenderBackendGetSettledClientSize(int *width, int *height);
 int RenderBackendGetLogicalSize(int *width, int *height);
+#ifdef DARK_PLATFORM_PS3
+// Pixels per point of the canvas: 3D is drawn finer (choice of mip levels).
+float RenderBackendGetPixelScale(void);
+#endif
 int RenderBackendClientToLogicalPoint(int *x, int *y);
 int RenderBackendLogicalToClientPoint(int *x, int *y);
 // Presents a legacy-canvas update immediately when the platform normally

@@ -31,6 +31,33 @@ function(ps3_shaders target)
   endforeach()
 endfunction()
 
+# ps3_spu_program(target name source [header...]): compiles a program for the SPUs
+# and links it into the target. The symbol of its ELF file is <name>_elf.
+set(PS3_SPU_FLAGS -std=gnu11 -O3 -ffast-math -fmodulo-sched -mdual-nops -ffunction-sections
+  -fdata-sections -Wall -Wextra)
+function(ps3_spu_program target name source)
+  get_filename_component(source "${source}" ABSOLUTE)
+  set(headers "")
+  foreach(file IN LISTS ARGN)
+    get_filename_component(file "${file}" ABSOLUTE)
+    list(APPEND headers "${file}")
+  endforeach()
+  set(directory "${CMAKE_CURRENT_BINARY_DIR}/spu/${target}")
+  file(MAKE_DIRECTORY "${directory}")
+  add_custom_command(
+    OUTPUT "${directory}/${name}.s"
+    COMMAND "${PS3DEV}/spu/bin/spu-gcc" ${PS3_SPU_FLAGS} -I "${PS3DEV}/spu/include"
+      -o "${name}.debug.elf" "${source}" -Wl,--gc-sections -L "${PS3DEV}/spu/lib" -lsputhread -lm
+    COMMAND "${PS3DEV}/spu/bin/spu-strip" "${name}.debug.elf" -o "${name}.elf"
+    COMMAND "${PS3_BIN2S}" -a 128 "${name}.elf" > "${name}.s"
+    DEPENDS "${source}" ${headers}
+    WORKING_DIRECTORY "${directory}"
+    COMMENT "SPU program ${name}"
+    VERBATIM)
+  target_sources(${target} PRIVATE "${directory}/${name}.s")
+  set_source_files_properties("${directory}/${name}.s" PROPERTIES LANGUAGE ASM)
+endfunction()
+
 # ps3_program(target): makes EBOOT.BIN (signed for the hard disk) and a plain
 # .self (for the emulator) from the target's ELF file.
 function(ps3_program target title title_id)

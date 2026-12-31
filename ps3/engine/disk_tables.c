@@ -1001,170 +1001,184 @@ static const sDiskField fields243[] = {
 };
 TABLE(243, "_ZN12sDiskTableOfI8sSkyModeE5tableE", "sSkyMode", 4, 1, fields243);
 static const sDiskField fields244[] = {
+   {32, 1, kDisk32, 0},
+};
+TABLE(244, "_ZN12sDiskTableOfI14sSongEventInfoE5tableE", "sSongEventInfo", 36, 1, fields244);
+static const sDiskField fields245[] = {
+   {0, 2, kDisk32, 0},
+};
+TABLE(245, "_ZN12sDiskTableOfI13sSongGotoInfoE5tableE", "sSongGotoInfo", 8, 1, fields245);
+TABLE(246, "_ZN12sDiskTableOfI9sSongInfoE5tableE", "sSongInfo", 32, 0, 0);
+static const sDiskField fields247[] = {
    {0, 4, kDisk32, 0}, {48, 1, kDisk32, 0},
 };
-TABLE(244, "_ZN12sDiskTableOfI20sSongPlayerSaveStateE5tableE", "sSongPlayerSaveState", 84, 2, fields244);
-static const sDiskField fields245[] = {
+TABLE(247, "_ZN12sDiskTableOfI20sSongPlayerSaveStateE5tableE", "sSongPlayerSaveState", 84, 2, fields247);
+TABLE(248, "_ZN12sDiskTableOfI15sSongSampleInfoE5tableE", "sSongSampleInfo", 32, 0, 0);
+static const sDiskField fields249[] = {
+   {32, 2, kDisk32, 0},
+};
+TABLE(249, "_ZN12sDiskTableOfI16sSongSectionInfoE5tableE", "sSongSectionInfo", 40, 1, fields249);
+static const sDiskField fields250[] = {
    {0, 1, kDisk32, 0}, {4, 6, kDisk16, 0}, {16, 6, kDisk32, 0},
 };
-TABLE(245, "_ZN12sDiskTableOfI6sSparkE5tableE", "sSpark", 40, 3, fields245);
-static const sDiskField fields246[] = {
+TABLE(250, "_ZN12sDiskTableOfI6sSparkE5tableE", "sSpark", 40, 3, fields250);
+static const sDiskField fields251[] = {
    {0, 1, kDisk32, 0}, {8, 1, kDisk64, 0}, {16, 4, kDisk32, 0},
 };
-TABLE(246, "_ZN12sDiskTableOfI11sSpeechPropE5tableE", "sSpeechProp", 32, 3, fields246);
-static const sDiskField fields247[] = {
+TABLE(251, "_ZN12sDiskTableOfI11sSpeechPropE5tableE", "sSpeechProp", 32, 3, fields251);
+static const sDiskField fields252[] = {
    {0, 3, kDisk32, 0},
 };
-TABLE(247, "_ZN12sDiskTableOfI17sSpoofDamageParamE5tableE", "sSpoofDamageParam", 12, 1, fields247);
-static const sDiskField fields248[] = {
+TABLE(252, "_ZN12sDiskTableOfI17sSpoofDamageParamE5tableE", "sSpoofDamageParam", 12, 1, fields252);
+static const sDiskField fields253[] = {
    {0, 2, kDisk32, 0},
 };
-TABLE(248, "_ZN12sDiskTableOfI13sStimMsgParamE5tableE", "sStimMsgParam", 32, 1, fields248);
-static const sDiskField fields249[] = {
+TABLE(253, "_ZN12sDiskTableOfI13sStimMsgParamE5tableE", "sStimMsgParam", 32, 1, fields253);
+static const sDiskField fields254[] = {
    {0, 3, kDisk32, 0},
 };
-TABLE(249, "_ZN12sDiskTableOfI15sStimSourceDataE5tableE", "sStimSourceData", 12, 1, fields249);
-static const sDiskField fields250[] = {
+TABLE(254, "_ZN12sDiskTableOfI15sStimSourceDataE5tableE", "sStimSourceData", 12, 1, fields254);
+static const sDiskField fields255[] = {
    {0, 3, kDisk32, 0},
 };
-TABLE(250, "_ZN12sDiskTableOfI15sStimSourceDescE5tableE", "sStimSourceDesc", 76, 1, fields250);
-static const sDiskField fields251[] = {
+TABLE(255, "_ZN12sDiskTableOfI15sStimSourceDescE5tableE", "sStimSourceDesc", 76, 1, fields255);
+static const sDiskField fields256[] = {
    {0, 3, kDisk32, 0},
 };
-TABLE(251, "_ZN12sDiskTableOfI12sStimTriggerE5tableE", "sStimTrigger", 12, 1, fields251);
-static const sDiskField fields252[] = {
+TABLE(256, "_ZN12sDiskTableOfI12sStimTriggerE5tableE", "sStimTrigger", 12, 1, fields256);
+static const sDiskField fields257[] = {
    {16, 2, kDisk32, 0},
 };
-TABLE(252, "_ZN12sDiskTableOfI15sStimulateParamE5tableE", "sStimulateParam", 24, 1, fields252);
-static const sDiskField fields253[] = {
+TABLE(257, "_ZN12sDiskTableOfI15sStimulateParamE5tableE", "sStimulateParam", 24, 1, fields257);
+static const sDiskField fields258[] = {
    {33, 1, kDisk32, 0},
 };
-TABLE(253, "_ZN12sDiskTableOfI15sSuspiciousInfoE5tableE", "sSuspiciousInfo", 37, 1, fields253);
-static const sDiskField fields254[] = {
+TABLE(258, "_ZN12sDiskTableOfI15sSuspiciousInfoE5tableE", "sSuspiciousInfo", 37, 1, fields258);
+static const sDiskField fields259[] = {
    {0, 35, kDisk32, 0},
 };
-TABLE(254, "_ZN12sDiskTableOfI21st_ParticleLaunchInfoE5tableE", "st_ParticleLaunchInfo", 140, 1, fields254);
-static const sDiskField fields255[] = {
-   {0, 2, kDisk32, 0},
-};
-TABLE(255, "_ZN12sDiskTableOfI10sTagDBDataE5tableE", "sTagDBData", 8, 1, fields255);
-static const sDiskField fields256[] = {
-   {0, 2, kDisk32, 0},
-};
-TABLE(256, "_ZN12sDiskTableOfI8sTagInfoE5tableE", "sTagInfo", 8, 1, fields256);
-static const sDiskField fields257[] = {
-   {0, 4, kDisk32, 0},
-};
-TABLE(257, "_ZN12sDiskTableOfI12sTerrainPathE5tableE", "sTerrainPath", 16, 1, fields257);
-TABLE(258, "_ZN12sDiskTableOfI14sThemeSaveLoadE5tableE", "sThemeSaveLoad", 32, 0, 0);
-static const sDiskField fields259[] = {
-   {0, 4, kDisk32, 0},
-};
-TABLE(259, "_ZN12sDiskTableOfI12sTweqControlE5tableE", "sTweqControl", 16, 1, fields259);
+TABLE(259, "_ZN12sDiskTableOfI21st_ParticleLaunchInfoE5tableE", "st_ParticleLaunchInfo", 140, 1, fields259);
 static const sDiskField fields260[] = {
+   {0, 2, kDisk32, 0},
+};
+TABLE(260, "_ZN12sDiskTableOfI10sTagDBDataE5tableE", "sTagDBData", 8, 1, fields260);
+static const sDiskField fields261[] = {
+   {0, 2, kDisk32, 0},
+};
+TABLE(261, "_ZN12sDiskTableOfI8sTagInfoE5tableE", "sTagInfo", 8, 1, fields261);
+static const sDiskField fields262[] = {
+   {0, 4, kDisk32, 0},
+};
+TABLE(262, "_ZN12sDiskTableOfI12sTerrainPathE5tableE", "sTerrainPath", 16, 1, fields262);
+TABLE(263, "_ZN12sDiskTableOfI14sThemeSaveLoadE5tableE", "sThemeSaveLoad", 32, 0, 0);
+static const sDiskField fields264[] = {
+   {0, 4, kDisk32, 0},
+};
+TABLE(264, "_ZN12sDiskTableOfI12sTweqControlE5tableE", "sTweqControl", 16, 1, fields264);
+static const sDiskField fields265[] = {
    {4, 2, kDisk16, 0}, {8, 1, kDisk32, 0}, {28, 6, kDisk32, 0},
 };
-TABLE(260, "_ZN12sDiskTableOfI18sTweqEmitterConfigE5tableE", "sTweqEmitterConfig", 52, 3, fields260);
-static const sDiskField fields261[] = {
+TABLE(265, "_ZN12sDiskTableOfI18sTweqEmitterConfigE5tableE", "sTweqEmitterConfig", 52, 3, fields265);
+static const sDiskField fields266[] = {
    {4, 2, kDisk16, 0}, {12, 2, kDisk16, 0}, {16, 3, kDisk32, 0}, {32, 2, kDisk16, 0},
    {36, 3, kDisk32, 0}, {52, 2, kDisk16, 0}, {56, 3, kDisk32, 0}, {72, 2, kDisk16, 0},
    {76, 3, kDisk32, 0}, {92, 2, kDisk16, 0}, {96, 3, kDisk32, 0}, {112, 2, kDisk16, 0},
    {116, 3, kDisk32, 0},
 };
-TABLE(261, "_ZN12sDiskTableOfI17sTweqJointsConfigE5tableE", "sTweqJointsConfig", 132, 13, fields261);
-static const sDiskField fields262[] = {
+TABLE(266, "_ZN12sDiskTableOfI17sTweqJointsConfigE5tableE", "sTweqJointsConfig", 132, 13, fields266);
+static const sDiskField fields267[] = {
    {0, 14, kDisk16, 0},
 };
-TABLE(262, "_ZN12sDiskTableOfI16sTweqJointsStateE5tableE", "sTweqJointsState", 28, 1, fields262);
-static const sDiskField fields263[] = {
+TABLE(267, "_ZN12sDiskTableOfI16sTweqJointsStateE5tableE", "sTweqJointsState", 28, 1, fields267);
+static const sDiskField fields268[] = {
    {4, 2, kDisk16, 0}, {12, 2, kDisk16, 0}, {16, 3, kDisk32, 0},
 };
-TABLE(263, "_ZN12sDiskTableOfI15sTweqLockConfigE5tableE", "sTweqLockConfig", 32, 3, fields263);
-static const sDiskField fields264[] = {
+TABLE(268, "_ZN12sDiskTableOfI15sTweqLockConfigE5tableE", "sTweqLockConfig", 32, 3, fields268);
+static const sDiskField fields269[] = {
    {0, 2, kDisk16, 0}, {4, 2, kDisk32, 0},
 };
-TABLE(264, "_ZN12sDiskTableOfI14sTweqLockStateE5tableE", "sTweqLockState", 12, 2, fields264);
-static const sDiskField fields265[] = {
+TABLE(269, "_ZN12sDiskTableOfI14sTweqLockStateE5tableE", "sTweqLockState", 12, 2, fields269);
+static const sDiskField fields270[] = {
    {4, 2, kDisk16, 0},
 };
-TABLE(265, "_ZN12sDiskTableOfI17sTweqModelsConfigE5tableE", "sTweqModelsConfig", 104, 1, fields265);
-static const sDiskField fields266[] = {
+TABLE(270, "_ZN12sDiskTableOfI17sTweqModelsConfigE5tableE", "sTweqModelsConfig", 104, 1, fields270);
+static const sDiskField fields271[] = {
    {4, 2, kDisk16, 0},
 };
-TABLE(266, "_ZN12sDiskTableOfI17sTweqSimpleConfigE5tableE", "sTweqSimpleConfig", 8, 1, fields266);
-static const sDiskField fields267[] = {
+TABLE(271, "_ZN12sDiskTableOfI17sTweqSimpleConfigE5tableE", "sTweqSimpleConfig", 8, 1, fields271);
+static const sDiskField fields272[] = {
    {0, 4, kDisk16, 0},
 };
-TABLE(267, "_ZN12sDiskTableOfI16sTweqSimpleStateE5tableE", "sTweqSimpleState", 8, 1, fields267);
-static const sDiskField fields268[] = {
+TABLE(272, "_ZN12sDiskTableOfI16sTweqSimpleStateE5tableE", "sTweqSimpleState", 8, 1, fields272);
+static const sDiskField fields273[] = {
    {4, 2, kDisk16, 0}, {8, 9, kDisk32, 0},
 };
-TABLE(268, "_ZN12sDiskTableOfI17sTweqVectorConfigE5tableE", "sTweqVectorConfig", 48, 2, fields268);
-static const sDiskField fields269[] = {
+TABLE(273, "_ZN12sDiskTableOfI17sTweqVectorConfigE5tableE", "sTweqVectorConfig", 48, 2, fields273);
+static const sDiskField fields274[] = {
    {0, 8, kDisk16, 0},
 };
-TABLE(269, "_ZN12sDiskTableOfI16sTweqVectorStateE5tableE", "sTweqVectorState", 16, 1, fields269);
-static const sDiskField fields270[] = {
+TABLE(274, "_ZN12sDiskTableOfI16sTweqVectorStateE5tableE", "sTweqVectorState", 16, 1, fields274);
+static const sDiskField fields275[] = {
    {0, 2, kDisk32, 0},
 };
-TABLE(270, "_ZN12sDiskTableOfI14sVantagePtPropE5tableE", "sVantagePtProp", 8, 1, fields270);
-static const sDiskField fields271[] = {
+TABLE(275, "_ZN12sDiskTableOfI14sVantagePtPropE5tableE", "sVantagePtProp", 8, 1, fields275);
+static const sDiskField fields276[] = {
    {0, 8192, kDisk32, 0},
 };
-TABLE(271, "_ZN12sDiskTableOfI8sVisitedE5tableE", "sVisited", 32768, 1, fields271);
-static const sDiskField fields272[] = {
+TABLE(276, "_ZN12sDiskTableOfI8sVisitedE5tableE", "sVisited", 32768, 1, fields276);
+static const sDiskField fields277[] = {
    {0, 512, kDisk32, 0},
 };
-TABLE(272, "_ZN12sDiskTableOfI14sVisitedLegacyE5tableE", "sVisitedLegacy", 2048, 1, fields272);
-static const sDiskField fields273[] = {
+TABLE(277, "_ZN12sDiskTableOfI14sVisitedLegacyE5tableE", "sVisitedLegacy", 2048, 1, fields277);
+static const sDiskField fields278[] = {
    {0, 1, kDisk32, 0},
 };
-TABLE(273, "_ZN12sDiskTableOfI10sVoiceDataE5tableE", "sVoiceData", 4, 1, fields273);
-static const sDiskField fields274[] = {
+TABLE(278, "_ZN12sDiskTableOfI10sVoiceDataE5tableE", "sVoiceData", 4, 1, fields278);
+static const sDiskField fields279[] = {
    {4, 1, kDisk32, 0}, {12, 1, kDisk32, 0}, {20, 1, kDisk32, 0}, {28, 1, kDisk32, 0},
 };
-TABLE(274, "_ZN12sDiskTableOfI11sWaterBanksE5tableE", "sWaterBanks", 32, 4, fields274);
-static const sDiskField fields275[] = {
+TABLE(279, "_ZN12sDiskTableOfI11sWaterBanksE5tableE", "sWaterBanks", 32, 4, fields279);
+static const sDiskField fields280[] = {
    {4, 1, kDisk32, 0},
 };
-TABLE(275, "_ZN12sDiskTableOfI10sWaterRGBAE5tableE", "sWaterRGBA", 8, 1, fields275);
-static const sDiskField fields276[] = {
+TABLE(280, "_ZN12sDiskTableOfI10sWaterRGBAE5tableE", "sWaterRGBA", 8, 1, fields280);
+static const sDiskField fields281[] = {
    {0, 6, kDisk32, 0},
 };
-TABLE(276, "_ZN12sDiskTableOfI15sWeakPointParamE5tableE", "sWeakPointParam", 24, 1, fields276);
-static const sDiskField fields277[] = {
+TABLE(281, "_ZN12sDiskTableOfI15sWeakPointParamE5tableE", "sWeakPointParam", 24, 1, fields281);
+static const sDiskField fields282[] = {
    {0, 14, kDisk32, 0},
 };
-TABLE(277, "_ZN12sDiskTableOfI13sWeaponOffsetE5tableE", "sWeaponOffset", 56, 1, fields277);
-static const sDiskField fields278[] = {
+TABLE(282, "_ZN12sDiskTableOfI13sWeaponOffsetE5tableE", "sWeaponOffset", 56, 1, fields282);
+static const sDiskField fields283[] = {
    {0, 4, kDisk32, 0},
 };
-TABLE(278, "_ZN12sDiskTableOfI8sWeatherE5tableE", "sWeather", 16, 1, fields278);
-static const sDiskField fields279[] = {
+TABLE(283, "_ZN12sDiskTableOfI8sWeatherE5tableE", "sWeather", 16, 1, fields283);
+static const sDiskField fields284[] = {
    {0, 8, kDisk32, 0}, {32, 2, kDisk16, 0}, {36, 4, kDisk32, 0},
 };
-TABLE(279, "_ZN12sDiskTableOfI20sWRExtRenderInfoDiskE5tableE", "sWRExtRenderInfoDisk", 52, 3, fields279);
-static const sDiskField fields280[] = {
+TABLE(284, "_ZN12sDiskTableOfI20sWRExtRenderInfoDiskE5tableE", "sWRExtRenderInfoDisk", 52, 3, fields284);
+static const sDiskField fields285[] = {
    {12, 3, kDisk32, 0},
 };
-TABLE(280, "_ZN12sDiskTableOfI18TagFileBlockHeaderE5tableE", "TagFileBlockHeader", 24, 1, fields280);
-static const sDiskField fields281[] = {
+TABLE(285, "_ZN12sDiskTableOfI18TagFileBlockHeaderE5tableE", "TagFileBlockHeader", 24, 1, fields285);
+static const sDiskField fields286[] = {
    {0, 3, kDisk32, 0},
 };
-TABLE(281, "_ZN12sDiskTableOfI13TagFileHeaderE5tableE", "TagFileHeader", 272, 1, fields281);
-static const sDiskField fields282[] = {
+TABLE(286, "_ZN12sDiskTableOfI13TagFileHeaderE5tableE", "TagFileHeader", 272, 1, fields286);
+static const sDiskField fields287[] = {
    {12, 2, kDisk32, 0},
 };
-TABLE(282, "_ZN12sDiskTableOfI13TagTableEntryE5tableE", "TagTableEntry", 20, 1, fields282);
-static const sDiskField fields283[] = {
+TABLE(287, "_ZN12sDiskTableOfI13TagTableEntryE5tableE", "TagTableEntry", 20, 1, fields287);
+static const sDiskField fields288[] = {
    {0, 67, kDisk32, 0},
 };
-TABLE(283, "_ZN12sDiskTableOfI5torsoE5tableE", "torso", 268, 1, fields283);
-static const sDiskField fields284[] = {
+TABLE(288, "_ZN12sDiskTableOfI5torsoE5tableE", "torso", 268, 1, fields288);
+static const sDiskField fields289[] = {
    {0, 4, kDisk32, 0},
 };
-TABLE(284, "_ZN12sDiskTableOfI6tPlaneE5tableE", "tPlane", 16, 1, fields284);
-static const sDiskField fields285[] = {
+TABLE(289, "_ZN12sDiskTableOfI6tPlaneE5tableE", "tPlane", 16, 1, fields289);
+static const sDiskField fields290[] = {
    {0, 1, kDisk32, 0},
 };
-TABLE(285, "_ZN12sDiskTableOfI9true_boolE5tableE", "true_bool", 4, 1, fields285);
+TABLE(290, "_ZN12sDiskTableOfI9true_boolE5tableE", "true_bool", 4, 1, fields290);

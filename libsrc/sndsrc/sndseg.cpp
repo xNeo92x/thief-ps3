@@ -15,6 +15,7 @@
 ////////////////////////////////////////////////////////////////////////
 
 #include <lg.h>
+#include <diskorder.h>
 #include <sndseg.h>
 
 // TBD: stereo ADPCM
@@ -191,6 +192,22 @@ doubleSamples( void     *pSrc,
    return oldValue;
 }
 
+#ifdef DARK_BIG_ENDIAN
+// The files hold 16-bit samples in little-endian order. The source may be a
+// resource in memory that has to stay as it is.
+static void *
+convertSamples( const void *pSrc, void *pDst, uint32 nBytes )
+{
+   const uint16_t *pIn = (const uint16_t *) pSrc;
+   uint16_t *pOut = (uint16_t *) pDst;
+
+   for ( uint32 i = 0; i < nBytes / 2; i++ ) {
+      pOut[i] = DiskValue16( pIn[i] );
+   }
+   return pDst;
+}
+#endif
+
 // 2 broad ways to handle decompression:
 // 1. Always decompress an entire block to a temporary buffer, then
 //    spool data out of that buffer.  tmp buffer is maintained betweeen
@@ -254,11 +271,19 @@ cSndSegment::GetData( void    *pDst,
       if ( mDoDoubling ) {
          //TBD!
          pActualDst = GetRawData( mpOutBuffer, nBytes >> 1 );
+#ifdef DARK_BIG_ENDIAN
+         if ( mAttribs.bitsPerSample == 16 )
+            pActualDst = convertSamples( pActualDst, mpOutBuffer, nBytes >> 1 );
+#endif
          mOldValue = doubleSamples( pActualDst, pDst, nSamples,
                                     mAttribs.bitsPerSample, mOldValue );
          pActualDst = pDst;
       } else {
          pActualDst = GetRawData( pDst, nBytes );
+#ifdef DARK_BIG_ENDIAN
+         if ( mAttribs.bitsPerSample == 16 )
+            pActualDst = convertSamples( pActualDst, pDst, nBytes );
+#endif
       }
       mSrcOffset += nBytes;
 

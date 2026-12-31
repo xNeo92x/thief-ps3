@@ -12,3 +12,6 @@ add_library(dark_sound STATIC
   volconv.cpp
 )
 dark_configure_library(dark_sound)
+if(PS3)
+  target_link_libraries(dark_sound PUBLIC ps3_sound_out)
+endif()

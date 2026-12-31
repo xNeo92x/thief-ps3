@@ -2247,22 +2247,14 @@ protected:
                   sfx_use_channels = 4;
                config_set_int("sfx_channels", sfx_use_channels);
 
+#ifdef DARK_PLATFORM_PS3
+               PlatformWriteUserUInt("Thief2", "SoundChannels", sfx_use_channels);
+#endif
+
                // evil hack - modify the caps on the different types of sounds
                //   based on number of channels - patmc
-               extern int gSoundTypeCaps[];
-               for ( i = 0; i < kNumSchemaTypes; i++ ) {
-                  gSoundTypeCaps[i] = 4;
-               }
-               if ( sfx_use_channels > 8 ) {
-                  if ( sfx_use_channels > 12 ) {
-                     for ( i = 0; i < kNumSchemaTypes; i++ ) {
-                        gSoundTypeCaps[i] = 6;
-                     }
-                     gSoundTypeCaps[kSchemaTypeAmbient] = 10;
-                  } else {
-                     gSoundTypeCaps[kSchemaTypeAmbient] = 8;
-                  }
-               }
+               extern void SetSoundTypeCaps(int channels);
+               SetSoundTypeCaps(sfx_use_channels);
 
                SFXInit ();
                

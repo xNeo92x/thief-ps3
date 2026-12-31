@@ -82,9 +82,11 @@ static void resolve_message_font(void)
    char font[64];
    IRes* readable;
 
-   strncpy(font, FONTRES, sizeof(font));
-   font[sizeof(font) - 1] = '\0';
-   uiGameGetReadableOverlayFont("text_message_font", font, sizeof(font));
+   if (!uiGameGetReadableOverlayFont("text_message_font", font, sizeof(font)))
+   {
+      strncpy(font, FONTRES, sizeof(font));
+      font[sizeof(font) - 1] = '\0';
+   }
    if (!stricmp(font, gFontName))
       return;
 

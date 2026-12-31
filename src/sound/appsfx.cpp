@@ -63,6 +63,7 @@
 #define SFX_BONUSCHANNELS 6
 
 #include <timings.h>
+#include <platform_services.h>
 
 #include <dbmem.h>      // last header, yada yada
 
@@ -379,7 +380,16 @@ BOOL SFXInit(void)
    config_get_int("default_sfx_channels", &sfx_use_channels);
    config_get_int("sfx_channels", &sfx_use_channels);
 
-   
+#ifdef DARK_PLATFORM_PS3
+   // The 8 channels of dark.cfg suited the sound cards of 1998. The mixer on
+   // the SPU has room for every sound the engine keeps track of
+   // (kMaxActiveSounds). A choice in the audio options comes first.
+   uint32 channels = 32;
+   PlatformReadUserUInt("Thief2", "SoundChannels", &channels);
+   sfx_use_channels = channels;
+   extern void SetSoundTypeCaps(int channels);
+   SetSoundTypeCaps(sfx_use_channels);
+#endif
 
 #ifndef SHIP
    config_get_int("sfx_channels_override",&sfx_use_channels);

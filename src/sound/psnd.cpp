@@ -40,6 +40,7 @@
 #include <sndframe.h>
 
 // Must be last header
+#include <schbase.h>
 #include <dbmem.h>
 
 static LazyAggMember(IObjectNetworking) gpObjNet;
@@ -66,6 +67,16 @@ int        g_SndWatchHandle = -1;
 // TBD : Should be in module more closely related to the types themselves?
 // TBD : Maybe make function to initialize with (possibly dynamic) values.
 int gSoundTypeCaps[] = { 4, 4, 4, 8, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 };
+
+// The caps for a number of channels, as the audio options set them.
+void SetSoundTypeCaps(int channels)
+{
+   const int cap = channels > 12 ? 6 : 4;
+   for (int i = 0; i < (int)(sizeof(gSoundTypeCaps) / sizeof(gSoundTypeCaps[0])); i++)
+      gSoundTypeCaps[i] = cap;
+   if (channels > 8)
+      gSoundTypeCaps[kSchemaTypeAmbient] = channels > 12 ? 10 : 8;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 

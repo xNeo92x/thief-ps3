@@ -4,6 +4,7 @@
 #include "ps3_events.h"
 #include "ps3_gamepad.h"
 #include "ps3_render.h"
+#include "ps3_sound.h"
 
 #include <event_bridge.h>
 #include <gamepad.h>
@@ -17,6 +18,15 @@
 
 extern "C" void CommandExecute(char *command);
 extern "C" uint32_t dbSave(const char *file, uint32_t parts);
+
+#ifdef DARK_TEST_COMMANDS
+// ps3_test.cpp
+extern "C" int Ps3TestCommand(const char *name, const char *arguments);
+extern "C" void Ps3TestFrame(void);
+#else
+static int Ps3TestCommand(const char *, const char *) { return 0; }
+static void Ps3TestFrame(void) {}
+#endif
 
 namespace
 {
@@ -32,6 +42,10 @@ namespace
 //   !shot [name]                writes the next picture to USRDIR/name.ppm
 //   !savedb name [hex]          writes the object database to USRDIR/name;
 //                               hex: the parts, see edbFiletype_
+//   !record name seconds        writes what is played to USRDIR/name.raw
+//   !sounds 0|1                 prints every sound that starts
+//   !mute 0|1                   silent output
+//   !go, !look, !where, !follow, !send   see ps3_test.cpp
 //   !exit, quit                 leaves the program
 
 struct sPadName
@@ -152,7 +166,8 @@ void Command(char *line)
       SaveDatabase(arguments);
    else if (!strcmp(line, "!exit"))
       s_exit = true;
-   else if (!Ps3RenderCommand(line + 1, arguments))
+   else if (!Ps3RenderCommand(line + 1, arguments) && !Ps3SoundCommand(line + 1, arguments) &&
+            !Ps3TestCommand(line + 1, arguments))
       Ps3Log("[console] unknown command %s\n", line);
 }
 
@@ -182,6 +197,7 @@ void PollConsole()
          }
    }
    Ps3PadSetTestInput(&s_test);
+   Ps3TestFrame();
 }
 
 } // namespace

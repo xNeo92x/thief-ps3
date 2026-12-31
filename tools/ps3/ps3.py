@@ -4,13 +4,14 @@
   ps3.py status                         temperatures, is a game running
   ps3.py push TARGET                    upload a program (only changed files)
   ps3.py start                          start it, only from the XMB
-  ps3.py run TARGET [-t N] [-u TEXT] [-a ARGS] [-c LIST] [-k] [COMMAND...]
+  ps3.py run TARGET [-t N] [-u TEXT] [-a ARGS] [-c LIST] [-k] [-s] [COMMAND...]
                                         push, start, print the log for N seconds
                                         or until TEXT, sending the commands, then
                                         end the program (-k: keep it running)
                                         -a: arguments for the engine
                                         -c: console commands for the first frame,
                                         separated by ";"
+                                        -s: with sound; without it only -k has any
   ps3.py data [FOLDER]                  upload the game data (only changed files)
   ps3.py mirror [FOLDER]                copy the game data into the emulator's folder
   ps3.py get FILE [LOCAL]               fetch a file from the program's folder
@@ -138,8 +139,10 @@ def push(target, arguments="", commands=""):
     start = time.time()
     for name in ("PARAM.SFO", "ICON0.PNG", "USRDIR/EBOOT.BIN"):
         folder.put(os.path.join(app, name), APP + "/" + name)
-    lines = arguments.split() + ["commands=" + commands]
-    folder.put_bytes("".join(line + "\n" for line in lines).encode(), APP + "/USRDIR/arguments.txt")
+    # The program removes this file when it has read it.
+    if arguments or commands:
+        lines = arguments.split() + ["commands=" + commands]
+        folder.put_bytes("".join(line + "\n" for line in lines).encode(), APP + "/USRDIR/once.txt")
     folder.close()
     print("[ps3] uploaded %.1f MB in %.1f s" % (folder.sent / 1e6, time.time() - start))
 
@@ -239,6 +242,7 @@ def main():
     parser.add_argument("-a", default="")
     parser.add_argument("-c", default="")
     parser.add_argument("-k", action="store_true")
+    parser.add_argument("-s", action="store_true")
     parser.add_argument("rest", nargs="*")
     options = parser.parse_intermixed_args()
     if options.action == "status":
@@ -253,7 +257,8 @@ def main():
             stop() # an earlier start of ours
         if not status()[2]:
             sys.exit("A game is running on the console: nothing uploaded, nothing started")
-        push(options.rest[0], options.a, options.c)
+        mute = "" if options.s or options.k else "!mute 1"
+        push(options.rest[0], options.a, ";".join(filter(None, [mute, options.c])))
         start()
         command = [sys.executable, os.path.join(ROOT, "tools/ps3/console.py"), "--host", host(),
                    "--wait", "40", "--seconds", str(options.t)]

@@ -609,6 +609,18 @@ tResult LGAPI CoreEngineAppInit()
          config_set_int("game_screen_depth", 16);
    }
 
+#ifdef DARK_PLATFORM_PS3
+   // The picture has one size, whatever cam.cfg says. With another one the game
+   // mode would start twice, and the second start ends the ambient sounds.
+   {
+      int dimensions[2];
+      PlatformGetDisplayModes(kPlatformCurrentDisplay, NULL, 0,
+                              &dimensions[0], &dimensions[1]);
+      config_set_value("game_screen_size", CONFIG_INT_TYPE, dimensions, 2);
+      config_set_int("game_screen_fit", 1);
+   }
+#endif
+
    // Respect an explicit user setting. Otherwise start at the native size of
    // the display under the pointer, which is the best available "current"
    // display before the game creates its window.

@@ -2,7 +2,7 @@
 // textures, state), runtime.h (frames, the canvas of menus and HUD) and
 // event_bridge.h.
 //
-// The engine works on a logical screen: 640x480 in the menus, 854x480 in the
+// The engine works on a logical screen: 640x480 in the menus, 960x540 in the
 // game. 3D fills all 1920x1080 pixels, the canvas is scaled.
 #include "ps3_render.h"
 
@@ -377,7 +377,7 @@ sViewport GetViewport(int width, int height, bool overlay)
    const float scale = scaleX < scaleY ? scaleX : scaleY;
    view.width = (int)(width * scale + 0.5f);
    view.height = (int)(height * scale + 0.5f);
-   // 854x480 is not exactly 16:9.
+   // The scaled size may miss the screen's by some pixels.
    if (view.width > (int)kWidth - 8)
       view.width = kWidth;
    if (view.height > (int)kHeight - 8)
@@ -1232,9 +1232,14 @@ int RenderBackendGetClientSize(int *width, int *height)
 {
    if (!width || !height || !s_ready)
       return 0;
-   *width = kWidth;
-   *height = kHeight;
+   *width = kPs3CanvasWidth;
+   *height = kPs3CanvasHeight;
    return 1;
+}
+
+float RenderBackendGetPixelScale(void)
+{
+   return s_width > 0 ? (float)GetViewport(s_width, s_height, false).width / s_width : 1.0f;
 }
 
 int RenderBackendGetSettledClientSize(int *width, int *height)
@@ -1251,19 +1256,22 @@ int RenderBackendGetLogicalSize(int *width, int *height)
    return 1;
 }
 
+// A point of the client is a canvas point of the game: 2x2 pixels.
+constexpr int kClientPoint = kWidth / kPs3CanvasWidth;
+
 int RenderBackendClientToLogicalPoint(int *x, int *y)
 {
    const sViewport view = GetViewport(s_width, s_height, true);
-   *x = (*x - view.x) * s_width / view.width;
-   *y = (*y - view.y) * s_height / view.height;
+   *x = (*x * kClientPoint - view.x) * s_width / view.width;
+   *y = (*y * kClientPoint - view.y) * s_height / view.height;
    return 1;
 }
 
 int RenderBackendLogicalToClientPoint(int *x, int *y)
 {
    const sViewport view = GetViewport(s_width, s_height, true);
-   *x = view.x + *x * view.width / s_width;
-   *y = view.y + *y * view.height / s_height;
+   *x = (view.x + *x * view.width / s_width) / kClientPoint;
+   *y = (view.y + *y * view.height / s_height) / kClientPoint;
    return 1;
 }
 
