@@ -314,7 +314,10 @@ static void SlowFrame(long nMilliseconds)
 }
 
 
-#ifdef THIEF2_GAME
+#if defined(DARK_PLATFORM_PS3)
+// The display sets the pace: a frame lasts at least one refresh.
+static int nSlowFrameTime = 0;
+#elif defined(THIEF2_GAME)
 // The original simulation clamps very short frames to 10 ms.  Running the
 // recovered executable uncapped on a modern machine therefore advances game
 // time faster than wall time.  Keep the playtest build near the cadence the

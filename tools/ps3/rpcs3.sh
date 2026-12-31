@@ -47,7 +47,7 @@ cat > "$config" <<EOF
 Core:
   PPU Decoder: Recompiler (LLVM)
   SPU Decoder: Recompiler (LLVM)
-  Max LLVM Compile Threads: 10
+  Max LLVM Compile Threads: 14
   LLVM Precompilation: false
 Video:
   Renderer: $renderer

@@ -65,7 +65,7 @@ typedef struct Rect {
 
 //	Point macros
 
-#define PointsEqual(p1,p2) (*(long*)(&(p1)) == *(long*)(&(p2)))
+#define PointsEqual(p1,p2) ((p1).x == (p2).x && (p1).y == (p2).y)
 #define PointSetNull(p) do {(p).x = -1; (p).y = -1;} while (0);
 #define PointCheckNull(p) ((p).x == -1 && (p).y == -1)
 

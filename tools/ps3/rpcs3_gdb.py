@@ -4,19 +4,24 @@
 rpcs3_gdb.py program-with-symbols command...
 
 Commands, done one after the other:
-  thread=HEX       the thread to look at (default: the one that stopped)
-  break=NAME       stop at a function; also an address or file.cpp:line
-  clear=NAME
-  go[=SECONDS]     run until a breakpoint (default 10 s)
+  thread=HEX       the thread to look at (default: the one that stopped);
+                   the engine is 1000002
+  go[=SECONDS]     let the program run (default 10 s)
   regs  chain      registers; call chain
+  sample=N:SECONDS stop N times and show where the thread was (default 0.03 s
+                   between two stops)
   mem=ADDRESS:N    N bytes of memory; ADDRESS may be rN, rN+OFFSET, *(rN+OFFSET)
   str=ADDRESS      a text
   repeat=N         do the commands behind this one N times
+  break=NAME  clear=NAME
+                   stop at a function, an address or file.cpp:line. This works
+                   only with the emulator's interpreter, not with its compiler
   crash            shorthand for: regs chain
 
 gdb itself does not work with the emulator's GDB server. Connecting stops the
 program; it goes on when this script ends.
 """
+import collections
 import os
 import re
 import socket
@@ -130,7 +135,7 @@ class Debugger:
             print("r%-2d " % i + " ".join("%x" % value for value in self.gpr[i:i + 8]))
         print("f0  " + " ".join("%g" % value for value in self.fpr[:14]))
 
-    def chain(self):
+    def addresses(self):
         chain, stack = [self.pc, self.lr], self.gpr[1]
         while len(chain) < 30 and STACKS[0] <= stack < STACKS[1] and not stack & 15:
             following = self.target.quad(stack)
@@ -139,7 +144,37 @@ class Debugger:
             chain.append(self.target.quad(following + 16))
             stack = following
         # A return address follows the call: look at the call itself.
-        print(self.names([chain[0]] + [max(a - 4, 0) for a in chain[1:]]))
+        return [chain[0]] + [max(a - 4, 0) for a in chain[1:]]
+
+    def chain(self):
+        print(self.names(self.addresses()))
+
+    def sample(self, count, seconds):
+        thread, chains, start = self.thread, [], time.time()
+        for _ in range(count):
+            if time.time() - start > 20:
+                break
+            self.go(seconds)
+            self.thread = thread
+            self.read_registers()
+            chains.append(self.addresses())
+        addresses = sorted({a for chain in chains for a in chain})
+        text = subprocess.run([TOOLS + "addr2line", "-Cfe", self.elf] + ["%x" % a for a in addresses],
+                              capture_output=True, text=True).stdout.splitlines()
+        names = {a: re.sub(r"\(.*", "", text[2 * i]) for i, a in enumerate(addresses)}
+        total, own = collections.Counter(), collections.Counter()
+        for chain in chains:
+            functions = [names[a] for a in chain]
+            own[functions[0]] += 1
+            # The saved return address may belong to the function itself.
+            total.update(set(functions[:1] + functions[2:]) or functions)
+        count = len(chains)
+        print("%d samples: in the function and everything it calls" % count)
+        for name, number in total.most_common(45):
+            print("%5.1f %%  %s" % (100.0 * number / count, name))
+        print("in the function itself")
+        for name, number in own.most_common(25):
+            print("%5.1f %%  %s" % (100.0 * number / count, name))
 
     def go(self, seconds):
         self.target.command("Hc-1")
@@ -148,7 +183,6 @@ class Debugger:
         if os.environ.get("RPCS3_GDB_TRACE"):
             print("-- answer %r" % answer)
         if answer is None:
-            print("-- no breakpoint within %g s" % seconds)
             self.target.socket.sendall(b"\x03")
             answer = self.target.answer(3)
         match = re.search("thread:([0-9a-f]+)", answer or "")
@@ -167,11 +201,13 @@ class Debugger:
                 self.target.command("z0,%x,4" % self.address(argument))
             elif name == "go":
                 self.go(float(argument or 10))
-                print("-- at " + self.names([self.pc]).splitlines()[0])
             elif name == "regs":
                 self.registers()
             elif name == "chain":
                 self.chain()
+            elif name == "sample":
+                count, _, seconds = argument.partition(":")
+                self.sample(int(count or 50), float(seconds or 0.03))
             elif name == "crash":
                 self.registers()
                 self.chain()

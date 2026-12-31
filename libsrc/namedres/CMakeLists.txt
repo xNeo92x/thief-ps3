@@ -13,6 +13,7 @@ add_library(dark_namedres STATIC
   material_parser.cpp
   material_lexer.cpp
   mdlrstyp.cpp
+  modelorder.cpp
   palrstyp.cpp
   pathutil.cpp
   pcx.cpp

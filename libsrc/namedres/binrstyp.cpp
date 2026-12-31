@@ -2,12 +2,33 @@
 #include <resapi.h>
 #include <resbastm.h>
 #include <aggmemb.h>
+#include <diskorder.h>
 
 #ifndef NO_DB_MEM
 // Must be last header
 #include <memall.h>
 #include <dbmem.h>
 #endif
+
+// Motion capture data (.mc): offsets, vectors and quaternions, all of them
+// 32-bit values. Other binary files are converted by those who read them.
+class cMotionDataResource : public cResourceBase<IRes, &IID_IRes>
+{
+public:
+	cMotionDataResource(IStore* pStore, const char* pName, IResType* pType)
+		: cResourceBase<IRes, &IID_IRes>{ pStore, pName, pType } {}
+
+	void* STDMETHODCALLTYPE LoadData(ulong* pSize, ulong* pTimestamp, IResMemOverride* pResMem) override
+	{
+		ulong size = 0;
+		auto* pData = cResourceBase<IRes, &IID_IRes>::LoadData(&size, pTimestamp, pResMem);
+		if (pSize)
+			*pSize = size;
+		if (pData)
+			DiskOrder32(pData, size / 4);
+		return pData;
+	}
+};
 
 class cBinaryResourceType :
 	public cCTUnaggregated<IResType, &IID_IResType, kCTU_Default>
@@ -62,6 +83,8 @@ BOOL STDMETHODCALLTYPE cBinaryResourceType::IsLegalExt(const char* pExt)
 
 IRes* STDMETHODCALLTYPE cBinaryResourceType::CreateRes(IStore* pStore, const char* pName, const char* pExt, IResMemOverride** ppResMem)
 {
+	if (pExt && stricmp(pExt, ".mc") == 0)
+		return new cMotionDataResource(pStore, pName, this);
 	return new cResourceBase<IRes, &IID_IRes>(pStore, pName, this);
 }
 

@@ -5432,7 +5432,7 @@ static BOOL OpenPathTagFile(ITagFile* pTagFile, TagVersion *pLoadedVersion = NUL
 
 ///////////////////////////////////////
 
-#define ArrToMoveParm(arr) ((char *)((arr).AsPointer()))
+#define ArrToMoveParm(arr) ((arr).AsPointer())
 
 struct sAIPathCellDisk33
 {

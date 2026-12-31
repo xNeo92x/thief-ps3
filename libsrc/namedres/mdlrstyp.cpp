@@ -2,6 +2,7 @@
 #include <resapi.h>
 #include <resbastm.h>
 #include <aggmemb.h>
+#include <modelorder.h>
 
 #ifndef NO_DB_MEM
 // Must be last header
@@ -9,6 +10,24 @@
 #include <dbmem.h>
 #endif
 
+
+class cModelResource : public cResourceBase<IRes, &IID_IRes>
+{
+public:
+	cModelResource(IStore *pStore, const char *pName, IResType *pType)
+		: cResourceBase<IRes, &IID_IRes>{ pStore, pName, pType } {}
+
+	void *STDMETHODCALLTYPE LoadData(ulong *pSize, ulong *pTimestamp, IResMemOverride *pResMem) override
+	{
+		ulong size = 0;
+		auto *pData = cResourceBase<IRes, &IID_IRes>::LoadData(&size, pTimestamp, pResMem);
+		if (pSize)
+			*pSize = size;
+		if (pData)
+			ModelFromDisk(pData, size);
+		return pData;
+	}
+};
 
 class cModelResourceType :
 	public cCTUnaggregated<IResType, &IID_IResType, kCTU_Default>
@@ -66,7 +85,7 @@ IRes *STDMETHODCALLTYPE cModelResourceType::CreateRes(IStore *pStore, const char
 		return nullptr;
 	}
 
-	return new cResourceBase<IRes, &IID_IRes>(pStore, pName, this);
+	return new cModelResource(pStore, pName, this);
 }
 
 EXTERN IResType *MakeModelResourceType()

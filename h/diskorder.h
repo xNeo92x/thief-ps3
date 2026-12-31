@@ -16,6 +16,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <types.h> // DARK_BIG_ENDIAN
 
@@ -87,6 +88,14 @@ static inline uint32_t DiskValue32(uint32_t value)
 #endif
 }
 
+static inline float DiskFloat(const void *data)
+{
+   union { uint32_t bits; float number; } value;
+   memcpy(&value, data, sizeof(value));
+   value.bits = DiskValue32(value.bits);
+   return value.number;
+}
+
 // Structures in C: DISK_ORDER(mds_model, pointer, count). The type has to be a
 // name without spaces.
 #ifdef DARK_BIG_ENDIAN
@@ -108,7 +117,6 @@ static inline uint32_t DiskValue32(uint32_t value)
 
 #ifdef __cplusplus
 
-#include <string.h>
 #include <type_traits>
 
 // Defined in ps3/engine/disk_tables.c for every type that is used.

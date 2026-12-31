@@ -120,6 +120,7 @@
 #include <motdmnge.h>
 #include <motdesc.h>
 #include <motmngr.h>
+#include <diskorder.h>
 
 #ifdef SHOCK
 #include <shkcrdrd.h>
@@ -1226,13 +1227,13 @@ static void GetLengths(ObjID obj_id, const sCreatureDesc *pCDesc,torso *pTorsos,
       pData = pRes->Lock();
    }
 
-   if (pData && (*((int *)pData)==kMPCalibVersion))
+   if (pData && (DiskValue32(*((uint *)pData))==kMPCalibVersion))
    {
       uchar *pCur;
 
       pData=(((int *)pData)+1);
-      nTorsos=((sCreatureLengths *)pData)->nTorsos;
-      nLimbs=((sCreatureLengths *)pData)->nLimbs;
+      nTorsos=DiskValue32(((sCreatureLengths *)pData)->nTorsos);
+      nLimbs=DiskValue32(((sCreatureLengths *)pData)->nLimbs);
 
       // verify lengths data consistent with creature type
       //
@@ -1243,10 +1244,12 @@ static void GetLengths(ObjID obj_id, const sCreatureDesc *pCDesc,torso *pTorsos,
 
       pCur=(((uchar *)pData)+CL_BASE_SIZE);
       memcpy(pTorsos,pCur,nTorsos*sizeof(torso));
+      DiskOrder(pTorsos,nTorsos);
       pCur+=(nTorsos*sizeof(torso));
       memcpy(pLimbs,pCur,nLimbs*sizeof(limb));
+      DiskOrder(pLimbs,nLimbs);
       pCur+=(nLimbs*sizeof(limb));
-      *pScale=*((float *)(pCur));
+      *pScale=DiskFloat(pCur);
    } else
    {
       failed=TRUE;

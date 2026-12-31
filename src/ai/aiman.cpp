@@ -440,7 +440,7 @@ STDMETHODIMP_(IAI *) cAIManager::GetFirst(tAIIter * pIter)
 
 STDMETHODIMP_(IAI *) cAIManager::GetNext(tAIIter * pIter)
 {
-   unsigned i = (*((unsigned *)(pIter))) + 1;
+   unsigned i = (unsigned)(uintptr_t)*pIter + 1;
    if (i == m_AIs.Size())
    {
       *pIter = (tAIIter)0xbadbad;

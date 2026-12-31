@@ -30,6 +30,7 @@
 #include <missiondiag.h>
 
 #include <skyrend.h>
+#include <diskorder.h>
 #include <memall.h>
 #include <dbmem.h>   // must be last header!
 
@@ -198,7 +199,7 @@ static BOOL CalcStarData()
       return FALSE;
    }
 
-   nNumRawStars = *(int *)pRawStarData;
+   nNumRawStars = DiskValue32(*(uint *)pRawStarData);
    pRawStarData += sizeof(int);
    pStarData = pRawStarData;
 
@@ -215,14 +216,14 @@ static BOOL CalcStarData()
    nNumStars = 0;
    for (int i = 0; i < nNumRawStars; i++)
    {
-      pStarPositions[nNumStars].x = *(float *)pStarData;
+      pStarPositions[nNumStars].x = DiskFloat(pStarData);
       pStarData += sizeof(float);
-      pStarPositions[nNumStars].y = *(float *)pStarData;
+      pStarPositions[nNumStars].y = DiskFloat(pStarData);
       pStarData += sizeof(float);
-      pStarPositions[nNumStars].z = *(float *)pStarData;
+      pStarPositions[nNumStars].z = DiskFloat(pStarData);
       pStarData += sizeof(float);
 
-      fMag = (1-*(float *)pStarData); // 0 mag is really highest, for astronomical reasons, reverse it.
+      fMag = (1-DiskFloat(pStarData)); // 0 mag is really highest, for astronomical reasons, reverse it.
       pStarData += sizeof(float);
 
       mx_rot_y_vec(&TempVec, pStarPositions+nNumStars, mx_rad2ang(fStarYAng));
