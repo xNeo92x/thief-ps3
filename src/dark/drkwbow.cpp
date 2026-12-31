@@ -754,7 +754,10 @@ BOOL BowIsAiming(float *pPower)
    const int skill = g_BowAbility.Skill();
    if (skill == kPBS_Aim || skill == kPBS_Ready)
       return TRUE;
-   return g_AimHeld && skill == kPBS_Fire;   // the next arrow goes on
+   // After a shot with the button held the next arrow goes on: the view stays
+   // on the target meanwhile.
+   return g_AimHeld && (skill == kPBS_Fire ||
+                        (g_ArrowTimeSinceLaunched > 0 && g_ArrowTimeSinceLaunched < RENOCK_TIME_MS + 300));
 }
 
 // Raises and lowers the bow for BowAim. TRUE: nothing more to do this frame.

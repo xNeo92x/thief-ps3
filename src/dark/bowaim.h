@@ -3,12 +3,16 @@
 // No engine types here, so that a test program on the PC can run it.
 // bowaim.cpp feeds it with the camera, the arrow and the objects in view.
 //
-// While the bow is drawn:
+// While the bow is raised or drawn:
 //  - the stick turns the view more slowly and with a finer curve,
 //  - the view slows down further when it passes near a target,
-//  - it follows a target that moves (or that the player walks past) in part,
-//  - an arrow released close to a target leaves in the direction that hits it:
-//    the target's movement and the arrow's drop are worked out.
+//  - it is drawn to the middle of that target and stays there, also when the
+//    target moves or the player walks past it. Pushing the stick away from the
+//    middle loosens the hold,
+//  - an arrow released close to a target leaves in the direction that hits its
+//    middle: the target's movement and the arrow's drop are worked out,
+//  - on its way that arrow is still turned by a few degrees if the target does
+//    not go on as it did.
 //
 // "Near" counts everything between the target itself and the point one would
 // have to aim at to hit it (ahead of it and above it), so aiming straight at a
@@ -37,6 +41,7 @@ struct sAimBody                  // something to shoot at
    float a[3], b[3];             // the ends of its middle line
    float r;                      // its radius around that line
    float v[3];                   // how it moves
+   float c[3];                   // its middle without the swaying of its steps
 };
 
 struct sAimArrow
@@ -52,6 +57,7 @@ struct sAimFit                   // how the view stands to a body
 {
    float e;                      // angle left to it, 0 = on it
    float p[3];                   // the point aimed at
+   float k;                      // where that is on the middle line (0 to 1)
    float dir[3];                 // direction in which the arrow hits it
    float t;                      // flight time
    float dist;
@@ -69,6 +75,37 @@ struct sAimState
    float d[3];                   // direction to its middle in the last frame
    float blend;                  // 0 = normal stick, 1 = aiming
 };
+
+// The body's new place is in a and b: finds how it moves. "last" is its middle
+// in the last frame, "fresh" tells that there is none.
+static void AimTrack(sAimBody *b, float *last, int fresh, float dt)
+{
+   const float part = dt < 0.3f ? dt / 0.3f : 1.0f;
+   const float back = 1.0f - expf(-dt / 0.25f);
+
+   for (int i = 0; i < 3; i++)
+   {
+      const float at = 0.5f * (b->a[i] + b->b[i]);
+      if (fresh)
+      {
+         b->v[i] = 0.0f;
+         b->c[i] = at;
+      }
+      else
+      {
+         float v = (at - last[i]) / dt;
+         if (v > 30.0f || v < -30.0f)
+         {
+            v = b->v[i];               // moved elsewhere at once
+            b->c[i] = at;
+         }
+         b->v[i] += (v - b->v[i]) * part;
+         b->c[i] += b->v[i] * dt;
+         b->c[i] += (at - b->c[i]) * back;
+      }
+      last[i] = at;
+   }
+}
 
 static inline float AimDot(const float *a, const float *b)
 {
@@ -157,6 +194,7 @@ static int AimMeasure(const sAimView *w, const sAimBody *b, const sAimArrow *q, 
    float k = 0.5f;
    if (nn > 0.0001f)
       k = AimClamp(-(AimDot(m, n) - mf * nf) / nn, 0.0f, 1.0f);
+   o->k = k;
 
    float d[3];
    for (int i = 0; i < 3; i++)
@@ -190,12 +228,14 @@ static int AimMeasure(const sAimView *w, const sAimBody *b, const sAimArrow *q, 
 
 // Widths of the zones in degrees around a target, at zoom 1 and strength 1.
 #define AIM_NEAR_IN    0.5f      // full slowing and following
-#define AIM_NEAR_OUT   4.5f      // none
+#define AIM_NEAR_OUT   6.0f      // none
 #define AIM_SHOT_IN    1.5f      // the arrow is turned all the way
 #define AIM_SHOT_OUT   4.0f      // not at all
 #define AIM_KEEP       0.7f      // the body already followed wins by this much
 #define AIM_SLOW       0.55f     // how much slower near a target
-#define AIM_FOLLOW     0.70f     // part of the target's movement the view takes over
+#define AIM_HOLD_TIME  0.16f     // seconds in which the way to its middle shrinks to a third
+#define AIM_GUIDE_RATE 20.0f     // degrees per second an arrow is turned in flight
+#define AIM_GUIDE_MOST 6.0f      // and in all
 #define AIM_RATE       0.30f     // turn speed while aiming, part of the normal one
 #define AIM_CURVE      1.35f     // extra curve of the stick while aiming
 #define AIM_RATE_UP    0.80f     // up and down a little slower still
@@ -258,23 +298,45 @@ static void AimTurn(sAimState *st, const sAimView *w, const sAimBody *b, const s
 {
    st->blend = AimClamp(st->blend + (aiming ? dt / 0.25f : -dt / 0.15f), 0.0f, 1.0f);
 
-   float near_ = 0.0f, fy = 0.0f, fp = 0.0f;
+   const float m = sqrtf(turn * turn + look * look) / (full > 0.01f ? full : 0.01f);
+   float near_ = 0.0f, holdYaw = 0.0f, holdPitch = 0.0f;
    if (b && fit && aiming)
    {
       float d[3];
       for (int i = 0; i < 3; i++)
-         d[i] = 0.5f * (b->a[i] + b->b[i]) - w->eye[i];
+         d[i] = b->c[i] - w->eye[i];
       const float len = sqrtf(AimDot(d, d));
       for (int i = 0; i < 3; i++)
          d[i] /= len;
       near_ = AimFade(fit->e, AimZone(w, k, AIM_NEAR_IN), AimZone(w, k, AIM_NEAR_OUT));
       const float flat = d[0] * d[0] + d[1] * d[1];
-      if (st->id == b->id && flat > 0.05f && len > 5.0f)
+      if (flat > 0.05f)
       {
-         // how far the body's direction turned since the last frame
-         const float most = 1.2f * dt;      // no faster than ~70 degrees/s
-         fy = AimClamp((st->d[0] * d[1] - st->d[1] * d[0]) / flat, -most, most);
-         fp = AimClamp((d[2] - st->d[2]) / sqrtf(flat), -most, most);
+         // the way from the view to its middle
+         const float ey = atan2f(w->f[0] * d[1] - w->f[1] * d[0], w->f[0] * d[0] + w->f[1] * d[1]);
+         const float ep = asinf(AimClamp(d[2], -1.0f, 1.0f)) - asinf(AimClamp(w->f[2], -1.0f, 1.0f));
+
+         // how far its direction turned since the last frame: taken over whole
+         float fy = 0.0f, fp = 0.0f;
+         if (st->id == b->id && len > 3.0f)
+         {
+            const float most = 1.2f * dt;      // no faster than ~70 degrees/s
+            const float all = AimClamp(k->strength, 0.0f, 1.0f) * near_;
+            fy = all * AimClamp((st->d[0] * d[1] - st->d[1] * d[0]) / flat, -most, most);
+            fp = all * AimClamp((d[2] - st->d[2]) / sqrtf(flat), -most, most);
+         }
+
+         // The rest shrinks with time. The stick loosens the hold when it is
+         // pushed another way, from half its deflection on completely.
+         float hold = near_ * (1.0f - expf(-dt * k->strength / AIM_HOLD_TIME));
+         const float e = sqrtf(ey * ey + ep * ep);
+         if (m > 0.001f && e > 1e-5f)
+         {
+            const float along = -(turn * ey + look * ep) / (m * full * e);
+            hold *= 1.0f - AimClamp(2.0f * m, 0.0f, 1.0f) * AimClamp(0.5f - along, 0.0f, 1.0f);
+         }
+         holdYaw = fy + (ey - fy) * hold;
+         holdPitch = fp + (ep - fp) * hold;
       }
       st->id = b->id;
       for (int i = 0; i < 3; i++)
@@ -283,12 +345,10 @@ static void AimTurn(sAimState *st, const sAimView *w, const sAimBody *b, const s
    else
       st->id = 0;
 
-   const float follow = AimClamp(AIM_FOLLOW * k->strength, 0.0f, 0.95f) * near_ * 0.1591549f;
    const float slow = 1.0f - AimClamp(AIM_SLOW * k->strength, 0.0f, 0.8f) * near_;
 
    // the stick: a finer curve on the deflection, then the slower rate
    float rate = 1.0f, up = 1.0f;
-   const float m = sqrtf(turn * turn + look * look) / (full > 0.01f ? full : 0.01f);
    if (m > 0.001f)
    {
       const float fine = AIM_RATE * k->speed * powf(m < 1.0f ? m : 1.0f, AIM_CURVE - 1.0f) * slow
@@ -296,8 +356,8 @@ static void AimTurn(sAimState *st, const sAimView *w, const sAimBody *b, const s
       rate = 1.0f + st->blend * (fine - 1.0f);
       up = 1.0f + st->blend * (AIM_RATE_UP - 1.0f);
    }
-   *yaw = -turn * rate * dt + fy * follow;
-   *pitch = -look * rate * up * dt + fp * follow;
+   *yaw = -turn * rate * dt + holdYaw * 0.1591549f;
+   *pitch = -look * rate * up * dt + holdPitch * 0.1591549f;
 }
 
 // The arrow leaves: "dir" is the direction it has, and gets the one it should
@@ -316,6 +376,33 @@ static float AimRelease(const sAimView *w, const sAimFit *fit, const sAimTune *k
    for (int i = 0; i < 3; i++)
       dir[i] = r[i] / len;
    return part;
+}
+
+// An arrow on its way: "q" is its place, speed and gravity now, "dir" its
+// direction, "p" the point it is meant for, which moves with v. Turns it towards
+// the hit by no more than its rate allows; "left" is the turn it may still take.
+static void AimGuide(const sAimArrow *q, const float *p, const float *v, const sAimTune *k,
+                     float dt, float *dir, float *left)
+{
+   float want[3], r[3];
+   const float t = AimSolve(q, p, v, want);
+   if (t < 0.03f)
+      return;
+   for (int i = 0; i < 3; i++)
+      r[i] = want[i] - dir[i];
+   const float turn = sqrtf(AimDot(r, r));
+   float most = AIM_GUIDE_RATE * AIM_DEG * k->strength * dt;
+   if (most > *left)
+      most = *left;
+   if (turn < 1e-5f || most <= 0.0f)
+      return;
+   const float part = turn > most ? most / turn : 1.0f;
+   for (int i = 0; i < 3; i++)
+      r[i] = dir[i] + r[i] * part;
+   const float len = sqrtf(AimDot(r, r));
+   for (int i = 0; i < 3; i++)
+      dir[i] = r[i] / len;
+   *left -= turn * part;
 }
 
 #endif

@@ -400,7 +400,11 @@ static void Choose(const sAimView *w)
    {
       if (!ReadBody(list[i].obj, &body[m]))
          continue;
-      body[m].v[0] = body[m].v[1] = body[m].v[2] = 0.0f;
+      for (int j = 0; j < 3; j++)
+      {
+         body[m].v[j] = 0.0f;
+         body[m].c[j] = 0.5f * (body[m].a[j] + body[m].b[j]);
+      }
       info[m].known = FALSE;
       info[m].seen = FALSE;
       info[m].when = 0;
@@ -409,7 +413,10 @@ static void Choose(const sAimView *w)
          {
             info[m] = g_info[k];
             for (int j = 0; j < 3; j++)
+            {
                body[m].v[j] = g_body[k].v[j];
+               body[m].c[j] = g_body[k].c[j];
+            }
          }
       m++;
    }
@@ -425,7 +432,6 @@ static void Choose(const sAimView *w)
 static void Track(void)
 {
    AutoAppIPtr_(ObjectSystem, pObjSys);
-   const float part = AimClamp(g_step / 0.3f, 0.0f, 1.0f);
    int m = 0;
 
    for (int i = 0; i < g_bodies; i++)
@@ -434,18 +440,7 @@ static void Track(void)
       sAimInfo o = g_info[i];
       if (!pObjSys->Exists(b.id) || !ReadBody(b.id, &b))
          continue;
-      for (int j = 0; j < 3; j++)
-      {
-         const float at = 0.5f * (b.a[j] + b.b[j]);
-         if (o.known)
-         {
-            float v = (at - o.last[j]) / g_step;
-            if (v > 30.0f || v < -30.0f)
-               v = b.v[j];             // moved elsewhere at once
-            b.v[j] += (v - b.v[j]) * part;
-         }
-         o.last[j] = at;
-      }
+      AimTrack(&b, o.last, !o.known, g_step);
       o.known = TRUE;
       g_body[m] = b;
       g_info[m] = o;
@@ -510,9 +505,80 @@ static BOOL ArcIsFree(const sAimArrow *q, const sAimFit *fit, float r)
 
 ///////////////////////////////////////////////////////////////////////////////
 //
-// Flight check of builds with messages: follows a released arrow and logs how
-// near it came to the point it was meant for, and how far it was from the
-// calculated arc.
+// The last arrow that was released at a body, on its way there.
+//
+
+static struct
+{
+   ObjID    arrow;         // OBJ_NULL = none
+   ObjID    body;
+   float    k;             // the point of its middle line that is meant
+   float    left;          // the turn the arrow may still take
+   float    gravity;
+   tSimTime until;
+   sAimBody now;           // the body, followed from frame to frame
+   float    last[3];
+} g_guide;
+
+static void GuideStart(ObjID arrow, const sAimBody *b, const float *last, const sAimArrow *q,
+                       const sAimFit *fit, float part)
+{
+   g_guide.arrow = arrow;
+   g_guide.body = b->id;
+   g_guide.k = fit->k;
+   g_guide.left = AIM_GUIDE_MOST * AIM_DEG * part;
+   g_guide.gravity = q->g;
+   g_guide.until = GetSimTime() + (tSimTime)(1000.0f * fit->t) + 200;
+   g_guide.now = *b;
+   for (int i = 0; i < 3; i++)
+      g_guide.last[i] = last[i];
+}
+
+static void GuideFlight(void)
+{
+   if (g_guide.arrow == OBJ_NULL)
+      return;
+
+   AutoAppIPtr_(ObjectSystem, pObjSys);
+   const ObjPos *pos;
+   mxs_vector vel;
+   if (GetSimTime() > g_guide.until || !pObjSys->Exists(g_guide.arrow) ||
+       !pObjSys->Exists(g_guide.body) || !PhysObjHasPhysics(g_guide.arrow) ||
+       !(pos = ObjPosGet(g_guide.arrow)) || !ReadBody(g_guide.body, &g_guide.now))
+   {
+      g_guide.arrow = OBJ_NULL;
+      return;
+   }
+   AimTrack(&g_guide.now, g_guide.last, FALSE, g_step);
+
+   sAimArrow q;
+   float p[3], dir[3];
+   PhysGetVelocity(g_guide.arrow, &vel);
+   Copy(q.s, &pos->loc.vec);
+   Copy(dir, &vel);
+   q.speed = sqrtf(AimDot(dir, dir));
+   if (q.speed < 10.0f)          // it hit something
+   {
+      g_guide.arrow = OBJ_NULL;
+      return;
+   }
+   q.g = g_guide.gravity;
+   q.step = g_step;
+   for (int i = 0; i < 3; i++)
+   {
+      q.w[i] = 0.0f;
+      dir[i] /= q.speed;
+      p[i] = g_guide.now.a[i] + (g_guide.now.b[i] - g_guide.now.a[i]) * g_guide.k;
+   }
+   AimGuide(&q, p, g_guide.now.v, &g_tune, g_step, dir, &g_guide.left);
+   mx_mk_vec(&vel, dir[0] * q.speed, dir[1] * q.speed, dir[2] * q.speed);
+   PhysSetVelocity(g_guide.arrow, &vel);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+//
+// Flight check of builds with messages: follows a released arrow and logs where
+// its way passes the body it was meant for, seen from the archer.
 //
 
 #ifdef WARN_ON
@@ -521,36 +587,25 @@ static struct
 {
    ObjID     arrow;        // OBJ_NULL = nothing to follow
    ObjID     body;
-   sAimArrow q;
-   float     dir[3];
-   float     p[3];
    float     t;            // when it should be there
    tSimTime  from;
-   float     near2;        // least distance to p so far, squared
-   float     nearAt;
-   float     off;          // greatest distance from the arc before it arrives
    float     last[3];
-   float     miss[3];      // last place seen, seen from p
+   BOOL      known;        // the values below were set
+   float     right, up;    // where its way passes the body's middle
+   float     left;         // the way that was left then, along the flight
+   float     at;           // seconds after the shot
+   float     r, half;      // the body: radius and half the length of its line
 } g_flight;
 
-static void WatchStart(ObjID arrow, ObjID body, const sAimArrow *q, const sAimFit *fit,
-                       const float *dir)
+static void WatchStart(ObjID arrow, ObjID body, const sAimArrow *q, const sAimFit *fit)
 {
    g_flight.arrow = arrow;
    g_flight.body = body;
-   g_flight.q = *q;
    for (int i = 0; i < 3; i++)
-   {
-      g_flight.dir[i] = dir[i];
-      g_flight.p[i] = fit->p[i];
       g_flight.last[i] = q->s[i];
-      g_flight.miss[i] = 0.0f;
-   }
    g_flight.t = fit->t;
    g_flight.from = GetSimTime();
-   g_flight.near2 = 1e9f;
-   g_flight.nearAt = 0.0f;
-   g_flight.off = 0.0f;
+   g_flight.known = FALSE;
 }
 
 static void WatchFlight(void)
@@ -561,46 +616,54 @@ static void WatchFlight(void)
    AutoAppIPtr_(ObjectSystem, pObjSys);
    const float t = (GetSimTime() - g_flight.from) * 0.001f;
    const ObjPos *pos = pObjSys->Exists(g_flight.arrow) ? ObjPosGet(g_flight.arrow) : NULL;
-   BOOL done = !pos || t > g_flight.t + 0.5f;
+   BOOL done = !pos || !pObjSys->Exists(g_flight.body) || t > g_flight.t + 0.5f;
 
-   if (pos && !done)
+   if (!done && t > 0.0f)
    {
-      const sAimArrow *q = &g_flight.q;
-      float x[3], way = 0.0f, near2 = 0.0f, off2 = 0.0f;
+      float x[3], n[3], c[3], way = 0.0f;
+      sAimBody b;
       Copy(x, &pos->loc.vec);
-      // the nearest point of the way since the last frame
-      float s[3], m[3];
       for (int i = 0; i < 3; i++)
       {
-         s[i] = x[i] - g_flight.last[i];
-         m[i] = g_flight.p[i] - g_flight.last[i];
-         way += s[i] * s[i];
+         n[i] = x[i] - g_flight.last[i];
+         way += n[i] * n[i];
       }
-      const float k = way > 0.0001f ? AimClamp(AimDot(m, s) / way, 0.0f, 1.0f) : 0.0f;
-      for (int i = 0; i < 3; i++)
+      way = sqrtf(way);
+      if (way < 0.1f)
+         done = t > 0.1f;        // it sticks in something
+      else if (ReadBody(g_flight.body, &b))
       {
-         const float d = m[i] - s[i] * k;
-         near2 += d * d;
-         const float want = q->s[i] + (g_flight.dir[i] * q->speed + q->w[i]) * t
-                            - (i == 2 ? 0.5f * q->g * t * (t + q->step) : 0.0f);
-         off2 += (x[i] - want) * (x[i] - want);
-         g_flight.last[i] = x[i];
-         g_flight.miss[i] = x[i] - g_flight.p[i];
+         float half = 0.0f, left = 0.0f;
+         for (int i = 0; i < 3; i++)
+         {
+            n[i] /= way;
+            c[i] = 0.5f * (b.a[i] + b.b[i]) - x[i];
+            half += 0.25f * (b.b[i] - b.a[i]) * (b.b[i] - b.a[i]);
+            left += c[i] * n[i];
+            g_flight.last[i] = x[i];
+         }
+         if (left < -0.5f)
+            done = TRUE;         // past it
+         else
+         {
+            const float flat = sqrtf(n[0] * n[0] + n[1] * n[1]) + 1e-6f;
+            g_flight.right = ((n[0] * left - c[0]) * n[1] - (n[1] * left - c[1]) * n[0]) / flat;
+            g_flight.up = n[2] * left - c[2];
+            g_flight.left = left;
+            g_flight.at = t;
+            g_flight.r = b.r;
+            g_flight.half = sqrtf(half);
+            g_flight.known = TRUE;
+         }
       }
-      if (near2 < g_flight.near2)
-      {
-         g_flight.near2 = near2;
-         g_flight.nearAt = t;
-      }
-      if (t < g_flight.t - 0.05f && off2 > g_flight.off * g_flight.off)
-         g_flight.off = sqrtf(off2);
    }
    if (done)
    {
-      printf("[aim] flight to %d: passed the point aimed at by %.2f ft at %.2f s (%.2f s "
-             "expected), up to %.2f ft off the arc, last seen %.1f %.1f %.1f from it\n",
-             g_flight.body, sqrtf(g_flight.near2), g_flight.nearAt, g_flight.t, g_flight.off,
-             g_flight.miss[0], g_flight.miss[1], g_flight.miss[2]);
+      if (g_flight.known)
+         printf("[aim] hit at %d: %.2f ft right, %.2f ft up of its middle (radius %.2f, half length "
+                "%.2f), last seen %.1f ft before it at %.2f s (%.2f s expected)\n",
+                g_flight.body, g_flight.right, g_flight.up, g_flight.r, g_flight.half, g_flight.left,
+                g_flight.at, g_flight.t);
       g_flight.arrow = OBJ_NULL;
    }
 }
@@ -624,6 +687,7 @@ EXTERN BOOL BowAimLook(int ms, float turn, float look, float *yaw, float *pitch)
    WatchFlight();
 #endif
    const float dt = AimClamp(ms * 0.001f, 0.001f, 0.1f);
+   GuideFlight();
    const BOOL aiming = BowIsAiming(&power) && !InvUIRadialActive();
 
    if (aiming)
@@ -683,8 +747,16 @@ EXTERN BOOL BowAimLook(int ms, float turn, float look, float *yaw, float *pitch)
       w.zoom = PlayerCamera()->zoom;
    }
 
+#ifdef WARN_ON
+   const int before = g_state.id;
+#endif
    AimTurn(&g_state, &w, best >= 0 ? &g_body[best] : NULL, best >= 0 ? &fit : NULL,
            aiming, dt, turn, look, GamepadLookFullRate(), &g_tune, yaw, pitch);
+#ifdef WARN_ON
+   if (g_state.id != before && g_state.id)
+      printf("[aim] the view goes to %d: %.0f ft away, %.1f deg off its edge\n", g_state.id, fit.dist,
+             fit.e / AIM_DEG);
+#endif
    g_step = dt;
    return TRUE;
 }
@@ -739,11 +811,11 @@ EXTERN void BowAimRelease(ObjID arrow, float power)
       ang.ty = (mxs_ang)(int)(-asinf(AimClamp(dir[2] / len, -1.0f, 1.0f)) * unit);
       ang.tz = (mxs_ang)(int)(atan2f(dir[1], dir[0]) * unit);
       ObjPosUpdate(arrow, &place, &ang);
-      for (int k = 0; k < 3; k++)
-         dir[k] /= len;
+      if (!IsBowWobbling())
+         GuideStart(arrow, &g_body[i], g_info[i].last, &q, &fit, part);
    }
 #ifdef WARN_ON
-   WatchStart(arrow, g_body[i].id, &q, &fit, dir);
+   WatchStart(arrow, g_body[i].id, &q, &fit);
    printf("[aim] shot at %d: %.0f ft, power %.2f, off by %.1f deg, %s, turned %.0f%%, "
           "%.2f s, speed %.1f %.1f %.1f, arrow %.0f ft/s gravity %.1f\n",
           g_body[i].id, fit.dist, power, fit.e / AIM_DEG, open ? "free" : "blocked",
