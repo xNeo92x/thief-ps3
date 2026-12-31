@@ -1,0 +1,491 @@
+// Hardware test: 1080p60 output, pad, console, and the numbers the design of
+// the renderer rests on (fill rate, draw calls, vertices, memory speed).
+#include "../base/ps3_base.h"
+#include "../gfx/debug_text.h"
+#include "../gfx/rsx_device.h"
+
+#include <altivec.h>
+#include <io/pad.h>
+#include <malloc.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/process.h>
+#include <sys/systime.h>
+
+SYS_PROCESS_PARAM(1001, 0x100000);
+
+extern "C" const u8 basic_vpo[];
+extern "C" const u8 basic_color_fpo[];
+extern "C" const u8 basic_texture_fpo[];
+extern "C" const u8 test_lightmap_fpo[];
+
+using namespace rsx;
+
+namespace
+{
+
+struct sVertex
+{
+   f32 position[4];
+   u32 color;
+   f32 uv[2];
+};
+
+sVertexProgram s_vertexProgram;
+sFragmentProgram s_color, s_textured, s_lightmapped;
+gcmTexture s_image; // 256x256 with mipmaps, swizzled, 32 bits
+gcmTexture s_light; // 256x256 without mipmaps, linear, 8 bits
+
+void MakeTexture(gcmTexture &texture, u32 size)
+{
+   u32 levels = 0, total = 0;
+   for (u32 s = size; s; s >>= 1, ++levels)
+      total += s * s * 4;
+   u32 *pixels = (u32 *)VideoAlloc(total);
+   texture.offset = 0;
+   u32 *level = pixels;
+   for (u32 s = size; s; s >>= 1)
+      for (u32 i = 0; i < s * s; ++i)
+         *level++ = 0xff000000u | (((i * 7) & 255) * 0x010101u & 0xffffffu) | 0x404040u;
+   memset(&texture, 0, sizeof(texture));
+   texture.format = GCM_TEXTURE_FORMAT_A8R8G8B8 | GCM_TEXTURE_FORMAT_SWZ;
+   texture.mipmap = (u8)levels;
+   texture.dimension = GCM_TEXTURE_DIMS_2D;
+   texture.remap = 0xaae4;
+   texture.width = texture.height = size;
+   texture.depth = 1;
+   texture.location = GCM_LOCATION_RSX;
+   texture.pitch = 0;
+   texture.offset = Offset(pixels);
+}
+
+void MakeLight(gcmTexture &texture, u32 size)
+{
+   u8 *pixels = (u8 *)VideoAlloc(size * size);
+   for (u32 i = 0; i < size * size; ++i)
+      pixels[i] = (u8)(128 + (i / size & 127));
+   memset(&texture, 0, sizeof(texture));
+   texture.format = GCM_TEXTURE_FORMAT_B8 | GCM_TEXTURE_FORMAT_LIN;
+   texture.mipmap = 1;
+   texture.dimension = GCM_TEXTURE_DIMS_2D;
+   texture.remap = 0xaaff;
+   texture.width = texture.height = size;
+   texture.depth = 1;
+   texture.location = GCM_LOCATION_RSX;
+   texture.pitch = size;
+   texture.offset = Offset(pixels);
+}
+
+void BindVertices(u32 offset, u8 location)
+{
+   gcmContextData *context = Context();
+   for (u8 i = 0; i < 16; ++i)
+      if (i != GCM_VERTEX_ATTRIB_POS && i != GCM_VERTEX_ATTRIB_COLOR0 && i != GCM_VERTEX_ATTRIB_TEX0)
+         rsxBindVertexArrayAttrib(context, i, 0, 0, 0, 0, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+   rsxBindVertexArrayAttrib(context, GCM_VERTEX_ATTRIB_POS, 0, offset, sizeof(sVertex), 4,
+      GCM_VERTEX_DATA_TYPE_F32, location);
+   rsxBindVertexArrayAttrib(context, GCM_VERTEX_ATTRIB_COLOR0, 0, offset + 16, sizeof(sVertex), 4,
+      GCM_VERTEX_DATA_TYPE_U8, location);
+   rsxBindVertexArrayAttrib(context, GCM_VERTEX_ATTRIB_TEX0, 0, offset + 20, sizeof(sVertex), 2,
+      GCM_VERTEX_DATA_TYPE_F32, location);
+}
+
+enum eFilter
+{
+   kNoMipmaps,
+   kNearestMipmap,
+   kTrilinear,
+   kAnisotropic
+};
+
+void BindImage(u8 unit, eFilter filter = kTrilinear, const gcmTexture *texture = &s_image)
+{
+   gcmContextData *context = Context();
+   rsxLoadTexture(context, unit, texture);
+   rsxTextureControl(context, unit, GCM_TRUE, 0, filter == kNoMipmaps ? 0 : 12 << 8,
+      filter == kAnisotropic ? GCM_TEXTURE_MAX_ANISO_4 : GCM_TEXTURE_MAX_ANISO_1);
+   rsxTextureFilter(context, unit, 0,
+      filter == kNoMipmaps ? GCM_TEXTURE_LINEAR :
+      filter == kNearestMipmap ? GCM_TEXTURE_LINEAR_MIPMAP_NEAREST : GCM_TEXTURE_LINEAR_MIPMAP_LINEAR,
+      GCM_TEXTURE_LINEAR, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+   rsxTextureWrapMode(context, unit, GCM_TEXTURE_REPEAT, GCM_TEXTURE_REPEAT, GCM_TEXTURE_REPEAT, 0,
+      GCM_TEXTURE_ZFUNC_LESS, 0);
+}
+
+void Quad(sVertex *v, float x0, float y0, float x1, float y1, float z, u32 color, float repeat)
+{
+   const float corner[4][4] = {{x0, y0, 0, 0}, {x1, y0, repeat, 0}, {x1, y1, repeat, repeat}, {x0, y1, 0, repeat}};
+   for (int i = 0; i < 4; ++i)
+   {
+      v[i].position[0] = corner[i][0];
+      v[i].position[1] = corner[i][1];
+      v[i].position[2] = z;
+      v[i].position[3] = 1.0f;
+      v[i].color = color;
+      v[i].uv[0] = corner[i][2];
+      v[i].uv[1] = corner[i][3];
+   }
+}
+
+void CommonState(bool depth)
+{
+   gcmContextData *context = Context();
+   rsxSetClearColor(context, 0xff101418);
+   rsxSetClearDepthStencil(context, 0xffffff00);
+   rsxClearSurface(context, GCM_CLEAR_M);
+   rsxSetBlendEnable(context, GCM_FALSE);
+   rsxSetCullFaceEnable(context, GCM_FALSE);
+   rsxSetAlphaTestEnable(context, GCM_FALSE);
+   rsxSetDepthTestEnable(context, depth ? GCM_TRUE : GCM_FALSE);
+   rsxSetDepthWriteEnable(context, depth ? GCM_TRUE : GCM_FALSE);
+   rsxSetDepthFunc(context, GCM_LEQUAL);
+   rsxSetColorMask(context, GCM_COLOR_MASK_A | GCM_COLOR_MASK_R | GCM_COLOR_MASK_G | GCM_COLOR_MASK_B);
+   rsxInvalidateTextureCache(context, GCM_INVALIDATE_TEXTURE);
+   rsxInvalidateVertexCache(context);
+   Bind(s_vertexProgram);
+}
+
+// Time the RSX needs for the given commands, in ms.
+template <class tDraw>
+float MeasureGpu(tDraw draw)
+{
+   gcmContextData *context = Context();
+   Finish();
+   rsxSetTimeStamp(context, 100);
+   draw();
+   rsxSetWaitForIdle(context);
+   rsxSetTimeStamp(context, 101);
+   Finish();
+   return (float)(gcmGetTimeStamp(101) - gcmGetTimeStamp(100)) * 1e-6f;
+}
+
+void GpuTests()
+{
+   gcmContextData *context = Context();
+   BeginFrame();
+
+   struct sCase
+   {
+      const char *name;
+      const sFragmentProgram *program;
+      float repeat;
+      eFilter filter;
+      bool depth;
+      bool blend;
+      bool frontFirst;
+   } cases[] = {
+      {"colour only", &s_color, 1, kNoMipmaps, false, false, false},
+      {"texture, near", &s_textured, 3, kNearestMipmap, false, false, false},
+      {"texture, 1.6x smaller, no mipmaps", &s_textured, 12, kNoMipmaps, false, false, false},
+      {"texture, 1.6x smaller, mipmaps", &s_textured, 12, kNearestMipmap, false, false, false},
+      {"texture, 1.6x smaller, trilinear", &s_textured, 12, kTrilinear, false, false, false},
+      {"texture x light, near", &s_lightmapped, 3, kNearestMipmap, true, false, false},
+      {"texture x light, 1.6x, trilinear", &s_lightmapped, 12, kTrilinear, true, false, false},
+      {"texture x light, 1.6x, aniso 4", &s_lightmapped, 12, kAnisotropic, true, false, false},
+      {"texture x light, front to back", &s_lightmapped, 12, kTrilinear, true, false, true},
+      {"texture, near, blended", &s_textured, 3, kNearestMipmap, false, true, false},
+   };
+   for (const sCase &test : cases)
+   {
+      u32 caseOffset;
+      sVertex *v = (sVertex *)FrameAlloc(4 * 16 * sizeof(sVertex), 128, &caseOffset);
+      for (int i = 0; i < 16; ++i)
+         Quad(v + i * 4, -1, -1, 1, 1, (test.frontFirst ? -0.6f + i * 0.08f : 0.6f - i * 0.08f), 0xffffffff, test.repeat);
+      const float ms = MeasureGpu([&] {
+         CommonState(test.depth);
+         rsxSetBlendEnable(context, test.blend ? GCM_TRUE : GCM_FALSE);
+         rsxSetBlendFunc(context, GCM_SRC_ALPHA, GCM_ONE_MINUS_SRC_ALPHA, GCM_SRC_ALPHA, GCM_ONE_MINUS_SRC_ALPHA);
+         rsxSetBlendEquation(context, GCM_FUNC_ADD, GCM_FUNC_ADD);
+         Bind(*test.program);
+         BindImage(0, test.filter);
+         BindImage(1, kNoMipmaps, &s_light);
+         BindVertices(caseOffset, GCM_LOCATION_CELL);
+         rsxDrawVertexArray(context, GCM_TYPE_QUADS, 0, 4 * 16);
+      });
+      Ps3Log("[bench] 1080p layer, %-36s %.3f ms\n", test.name, ms / 16);
+   }
+
+   const float clear = MeasureGpu([&] { CommonState(true); });
+   Ps3Log("[bench] clear colour and z: %.3f ms\n", clear);
+
+   // Small triangles: vertex throughput from main and from video memory.
+   const u32 kTriangles = 40000;
+   u32 mainOffset;
+   sVertex *small = (sVertex *)FrameAlloc(kTriangles * 3 * sizeof(sVertex), 128, &mainOffset);
+   sVertex *video = (sVertex *)VideoAlloc(kTriangles * 3 * sizeof(sVertex));
+   for (u32 i = 0; i < kTriangles; ++i)
+   {
+      const float x = (float)(i % 200) * 0.01f - 1.0f;
+      const float y = (float)(i / 200) * 0.01f - 1.0f;
+      for (int corner = 0; corner < 3; ++corner)
+      {
+         sVertex &v = small[i * 3 + corner];
+         v.position[0] = x + (corner == 1 ? 0.008f : 0.0f);
+         v.position[1] = y + (corner == 2 ? 0.008f : 0.0f);
+         v.position[2] = 0.5f;
+         v.position[3] = 1.0f;
+         v.color = 0x80c0ffff;
+         v.uv[0] = v.uv[1] = 0.0f;
+      }
+   }
+   u64 start = Ps3Ticks();
+   memcpy(video, small, kTriangles * 3 * sizeof(sVertex));
+   const float copyMs = Ps3TicksToMs(Ps3Ticks() - start);
+   Ps3Log("[bench] main to video memory (memcpy): %.0f MB/s\n",
+      kTriangles * 3 * sizeof(sVertex) / 1048.576f / copyMs);
+   for (int pass = 0; pass < 2; ++pass)
+   {
+      const float ms = MeasureGpu([&] {
+         CommonState(true);
+         Bind(s_color);
+         BindVertices(pass ? Offset(video) : mainOffset, pass ? GCM_LOCATION_RSX : GCM_LOCATION_CELL);
+         rsxDrawVertexArray(context, GCM_TYPE_TRIANGLES, 0, kTriangles * 3);
+      });
+      Ps3Log("[bench] %u small triangles from %s memory: %.3f ms\n", kTriangles, pass ? "video" : "main", ms);
+   }
+
+   // Draw calls: what the PPU and the RSX pay per batch.
+   const u32 kDraws = 2000;
+   for (int textures = 0; textures < 2; ++textures)
+   {
+      float cpuMs = 0;
+      const float ms = MeasureGpu([&] {
+         CommonState(true);
+         Bind(s_textured);
+         BindImage(0);
+         BindVertices(Offset(video), GCM_LOCATION_RSX);
+         const u64 begin = Ps3Ticks();
+         for (u32 i = 0; i < kDraws; ++i)
+         {
+            if (textures)
+               BindImage(0);
+            rsxDrawVertexArray(context, GCM_TYPE_TRIANGLES, i * 30, 30);
+         }
+         cpuMs = Ps3TicksToMs(Ps3Ticks() - begin);
+      });
+      Ps3Log("[bench] %u draws of 10 triangles%s: PPU %.3f us, RSX %.3f us each\n", kDraws,
+         textures ? " with a texture change" : "", cpuMs * 1000 / kDraws, ms * 1000 / kDraws);
+   }
+   VideoFree(video);
+   EndFrame();
+}
+
+void CpuTests()
+{
+   const u32 kSize = 8 * 1024 * 1024;
+   u8 *a = (u8 *)memalign(128, kSize);
+   u8 *b = (u8 *)memalign(128, kSize);
+   if (!a || !b)
+      return;
+   memset(a, 1, kSize);
+   memset(b, 2, kSize);
+   u64 start = Ps3Ticks();
+   memcpy(b, a, kSize);
+   Ps3Log("[bench] memcpy in main memory: %.0f MB/s\n", 8.0f * 1000 / Ps3TicksToMs(Ps3Ticks() - start));
+   start = Ps3Ticks();
+   memcpy(b, a + 5, kSize - 128);
+   Ps3Log("[bench] memcpy, source not aligned: %.0f MB/s\n", 8.0f * 1000 / Ps3TicksToMs(Ps3Ticks() - start));
+   start = Ps3Ticks();
+   memset(b, 0, kSize);
+   Ps3Log("[bench] memset to 0: %.0f MB/s\n", 8.0f * 1000 / Ps3TicksToMs(Ps3Ticks() - start));
+   start = Ps3Ticks();
+   for (int i = 0; i < 100000; ++i)
+      memcpy(b + (i & 1023), a + (i & 511), 20 + (i & 63));
+   Ps3Log("[bench] memcpy of 20 to 83 bytes: %.0f ns\n", Ps3TicksToMs(Ps3Ticks() - start) * 10);
+   // The copies must be right too.
+   int wrong = 0;
+   for (u32 i = 0; i < 5000; ++i)
+      a[i] = (u8)(i * 31 + (i >> 8));
+   for (u32 n = 0; n < 2600; n = n < 300 ? n + 1 : n + 37)
+      for (u32 from = 0; from < 17; from += 4)
+         for (u32 to = 0; to < 33; to += 5)
+         {
+            memset(b, 0xee, 3000);
+            memcpy(b + 16 + to, a + from + 3, n);
+            for (u32 i = 0; i < n; ++i)
+               wrong += b[16 + to + i] != a[from + 3 + i];
+            wrong += b[15 + to] != 0xee || b[16 + to + n] != 0xee;
+            memset(b + 16 + to, (int)n, n);
+            for (u32 i = 0; i < n; ++i)
+               wrong += b[16 + to + i] != (u8)n;
+            wrong += b[15 + to] != 0xee || b[16 + to + n] != 0xee;
+         }
+   Ps3Log("[bench] memcpy and memset check: %d wrong bytes\n", wrong);
+
+   // Pointer chase through 16 MB: one L2 miss per step.
+   const u32 kSteps = 65536;
+   u32 *chain = (u32 *)a;
+   for (u32 i = 0; i < kSteps; ++i)
+      chain[i * 32] = ((i * 40503u + 12345u) & (kSteps - 1)) * 32;
+   u32 position = 0;
+   start = Ps3Ticks();
+   for (u32 i = 0; i < kSteps; ++i)
+      position = chain[position];
+   Ps3Log("[bench] memory latency: %.0f ns (%u)\n", Ps3TicksToMs(Ps3Ticks() - start) * 1e6f / kSteps, position & 1);
+
+   volatile float input = 2.0f;
+   float sum = 0;
+   start = Ps3Ticks();
+   for (int i = 0; i < 1000000; ++i)
+      sum += sqrtf(input + (float)i);
+   Ps3Log("[bench] sqrtf: %.1f ns (%f)\n", Ps3TicksToMs(Ps3Ticks() - start), sum);
+   start = Ps3Ticks();
+   int count = 0;
+   for (int i = 0; i < 200000; ++i)
+   {
+      void *p = malloc(16 + (i & 127));
+      count += p != NULL;
+      free(p);
+   }
+   Ps3Log("[bench] malloc and free: %.0f ns (%d)\n", Ps3TicksToMs(Ps3Ticks() - start) * 1e6f / 200000, count);
+   free(a);
+   free(b);
+}
+
+bool SaveScreen(const char *name)
+{
+   u32 *pixels = (u32 *)malloc(kWidth * kHeight * 4);
+   if (!pixels)
+      return false;
+   bool ok = ReadScreen(pixels);
+   if (ok)
+   {
+      FILE *file = fopen(name, "wb");
+      ok = file != NULL;
+      if (file)
+      {
+         fprintf(file, "P6 %u %u 255\n", kWidth, kHeight);
+         u8 line[kWidth * 3];
+         for (u32 y = 0; y < kHeight; ++y)
+         {
+            for (u32 x = 0; x < kWidth; ++x)
+            {
+               const u32 pixel = pixels[y * kWidth + x];
+               line[x * 3] = (u8)(pixel >> 16);
+               line[x * 3 + 1] = (u8)(pixel >> 8);
+               line[x * 3 + 2] = (u8)pixel;
+            }
+            fwrite(line, 1, sizeof(line), file);
+         }
+         fclose(file);
+      }
+   }
+   free(pixels);
+   Ps3Log("[shot] %s: %s\n", name, ok ? "written" : "failed");
+   return ok;
+}
+
+} // namespace
+
+int main(int argc, const char **argv)
+{
+   Ps3LogInit(PS3_USR_DIR "/hwtest.log");
+   Ps3CrashInit();
+   Ps3SystemInit();
+   Ps3Log("[main] hardware test, built " __DATE__ " " __TIME__ ", %d arguments, %s\n", argc, argc ? argv[0] : "");
+   Ps3Log("[main] pointer %u bytes, long %u, free memory %u MB\n", (unsigned)sizeof(void *),
+      (unsigned)sizeof(long), Ps3FreeMemory() >> 20);
+   if (!Init())
+      Ps3Fatal("no graphics");
+   if (!DebugTextInit())
+      Ps3Fatal("no debug text");
+   ioPadInit(7);
+   ioPadSetPortSetting(0, PAD_SETTINGS_PRESS_ON);
+   Ps3Log("[main] free: main %u MB, video %u MB\n", Ps3FreeMemory() >> 20, VideoFreeBytes() >> 20);
+
+   s_vertexProgram = LoadVertexProgram(basic_vpo);
+   s_color = LoadFragmentProgram(basic_color_fpo);
+   s_textured = LoadFragmentProgram(basic_texture_fpo);
+   s_lightmapped = LoadFragmentProgram(test_lightmap_fpo);
+   MakeTexture(s_image, 256);
+   MakeLight(s_light, 256);
+   CpuTests();
+   GpuTests();
+
+   padData pad;
+   memset(&pad, 0, sizeof(pad));
+   int seconds = 0;
+   int limit = 0; // 0: until the user leaves
+   u64 second = Ps3Ticks();
+   u32 frames = 0, late = 0;
+   float longest = 0, waited = 0, gpu = 0;
+   char line[256];
+   bool run = true;
+   for (u32 frame = 0; run && Ps3SystemPoll(); ++frame)
+   {
+      while (Ps3ConsoleRead(line, sizeof(line)))
+      {
+         Ps3Log("[cmd] %s\n", line);
+         if (!strcmp(line, "quit"))
+            run = false;
+         else if (!strncmp(line, "limit ", 6))
+            limit = atoi(line + 6);
+         else if (!strcmp(line, "crash"))
+            *(volatile int *)16 = 1;
+         else if (!strcmp(line, "shot"))
+            SaveScreen(PS3_USR_DIR "/shot.ppm");
+      }
+      padInfo2 info;
+      ioPadGetInfo2(&info);
+      if (info.port_status[0])
+      {
+         padData fresh;
+         if (ioPadGetData(0, &fresh) == 0 && fresh.len > 0)
+            pad = fresh;
+      }
+
+      BeginFrame();
+      gcmContextData *context = Context();
+      CommonState(true);
+      Bind(s_textured);
+      BindImage(0);
+      u32 offset;
+      sVertex *v = (sVertex *)FrameAlloc(4 * 4 * sizeof(sVertex), 128, &offset);
+      // A moving bar shows uneven frames and tearing.
+      const float bar = (float)(frame % 240) / 120.0f - 1.0f;
+      Quad(v, bar, 0.2f, bar + 0.03f, 0.9f, 0.5f, 0xffffffff, 1.0f);
+      Quad(v + 4, -0.9f, -0.9f, -0.5f, -0.2f, 0.5f, 0xffc080ff, 4.0f);
+      BindVertices(offset, GCM_LOCATION_CELL);
+      rsxDrawVertexArray(context, GCM_TYPE_QUADS, 0, 8);
+      const sFrameTimes times = LastTimes();
+      DebugText(80, 60, 3, 0xffffffff, "Thief Gold PS3 - hardware test");
+      DebugText(80, 130, 2, 0xffd080ff, "1920x1080  frame %u  PPU %.2f ms  RSX %.2f ms  waited %.2f ms", frame,
+         times.cpuMs, times.gpuMs, times.waitMs);
+      DebugText(800, 700, 2, 0xc0ffc0ff,
+         "pad %s\nleft stick  %3u %3u\nright stick %3u %3u\nL2 %3u  R2 %3u\nbuttons %02x %02x",
+         info.port_status[0] ? "connected" : "missing", pad.ANA_L_H, pad.ANA_L_V, pad.ANA_R_H, pad.ANA_R_V,
+         pad.PRE_L2, pad.PRE_R2, pad.button[2] & 255, pad.button[3] & 255);
+      DebugText(80, 1000, 2, 0x808080ff, "PS button, Quit game: back to the XMB");
+      DebugTextFlush();
+      EndFrame();
+
+      ++frames;
+      waited += times.waitMs;
+      gpu += times.gpuMs;
+      if (times.vblanks > 1)
+         ++late;
+      if (times.cpuMs > longest)
+         longest = times.cpuMs;
+      if (Ps3Ticks() - second >= PS3_TIMEBASE_HZ)
+      {
+         ++seconds;
+         if (seconds <= 4 || seconds % 10 == 0)
+         Ps3Log("[frames] %u fps, late %u, PPU max %.2f ms, waited avg %.2f ms, RSX avg %.2f ms\n", frames, late,
+            longest, waited / frames, gpu / frames);
+         second = Ps3Ticks();
+         frames = late = 0;
+         longest = waited = gpu = 0;
+         if (seconds == 3)
+            SaveScreen(PS3_USR_DIR "/shot.ppm");
+         if (limit && seconds >= limit)
+            run = false;
+      }
+   }
+   Ps3Log("[main] end\n");
+   Shutdown();
+   ioPadEnd();
+   Ps3LogShutdown();
+   return 0;
+}

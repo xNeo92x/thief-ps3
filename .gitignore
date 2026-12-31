@@ -86,3 +86,11 @@ thief-console.log
 script-debug.log
 
 redist
+
+# PS3 port
+/build-ps3/
+/build-pc/
+/tools/ps3/local.sh
+*.self
+*.elf
+*.pkg
