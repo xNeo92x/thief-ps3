@@ -90,6 +90,10 @@ set(dark_dark_sources
   weapscpt.cpp
 )
 
+if(PS3)
+  list(APPEND dark_dark_sources bowaim.cpp)
+endif()
+
 target_sources(dark_game_core PRIVATE ${dark_dark_sources})
 if(TARGET dark_dromed_core)
   target_sources(dark_dromed_core PRIVATE ${dark_dark_sources})

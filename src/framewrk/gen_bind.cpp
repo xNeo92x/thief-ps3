@@ -1205,6 +1205,13 @@ static char *GamepadRadialProc(const char *, const char *val, BOOL)
 }
 #endif
 
+#ifdef DARK_PLATFORM_PS3
+float GamepadLookFullRate(void)
+{
+   return g_gamepadLookSensitivity / g_gamepadLookTurnSeconds;
+}
+#endif
+
 void GamepadBindingFrame(void)
 {
    const float magnitude = (float)sqrt((double)(
