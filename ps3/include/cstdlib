@@ -1,0 +1,14 @@
+// The C99 functions of <cstdlib> which the toolchain's C++ library leaves out.
+#ifndef PS3_CSTDLIB
+#define PS3_CSTDLIB
+
+#include_next <cstdlib>
+
+namespace std
+{
+using ::strtof;
+using ::strtoll;
+using ::strtoull;
+} // namespace std
+
+#endif // PS3_CSTDLIB

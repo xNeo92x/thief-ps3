@@ -6,16 +6,18 @@
 #   -t N     stop after N seconds (default 40)
 #   -n       no graphics (null renderer, starts faster)
 #   -u TEXT  stop as soon as the log contains TEXT
+#   -a ARGS  arguments for the engine, separated by spaces
 #
 # The emulator uses its own folder ($RPCS3_DIR), not the user's RPCS3 settings.
 # The program's folder is dev_hdd0/game/<title>/USRDIR in there.
 . "$(dirname "$0")/env.sh"
-seconds=40; graphics=1; until=
-while getopts "t:nu:" option; do
+seconds=40; graphics=1; until=; arguments=
+while getopts "t:nu:a:" option; do
   case $option in
     t) seconds=$OPTARG ;;
     n) graphics=0 ;;
     u) until=$OPTARG ;;
+    a) arguments=$OPTARG ;;
     *) exit 2 ;;
   esac
 done
@@ -28,6 +30,7 @@ app=$home/dev_hdd0/game/$title
 mkdir -p "$app/USRDIR"
 cp "$build/ps3/$target-app/PARAM.SFO" "$build/ps3/$target-app/ICON0.PNG" "$app/"
 cp "$build/ps3/$target-app/$target.fake.self" "$app/USRDIR/EBOOT.BIN"
+printf '%s\n' $arguments > "$app/USRDIR/arguments.txt"
 
 config=$RPCS3_DIR/run.yml
 renderer=Vulkan; [ $graphics = 0 ] && renderer=Null

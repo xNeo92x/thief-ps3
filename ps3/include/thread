@@ -1,0 +1,98 @@
+// std::thread for the PS3, see ps3_thread.h. The library's own header has a
+// class without a way to start a thread, so it is replaced as a whole.
+#ifndef _GLIBCXX_THREAD
+#define _GLIBCXX_THREAD 1
+#ifndef _GLIBCXX_THREAD_H
+#define _GLIBCXX_THREAD_H 1
+#endif
+
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <ps3_thread.h>
+
+namespace std
+{
+
+class thread
+{
+public:
+   class id
+   {
+   public:
+      constexpr id() noexcept = default;
+      explicit constexpr id(uint64_t value) noexcept : m_value(value) {}
+      friend bool operator==(id a, id b) { return a.m_value == b.m_value; }
+      friend bool operator!=(id a, id b) { return a.m_value != b.m_value; }
+      friend bool operator<(id a, id b) { return a.m_value < b.m_value; }
+      uint64_t value() const { return m_value; }
+
+   private:
+      uint64_t m_value{};
+   };
+
+   thread() noexcept = default;
+   template <class tFunction, class... tArguments,
+      class = enable_if_t<!is_same_v<decay_t<tFunction>, thread>>>
+   explicit thread(tFunction &&function, tArguments &&...arguments)
+   {
+      auto *work = new std::function<void()>(
+         std::bind(std::forward<tFunction>(function), std::forward<tArguments>(arguments)...));
+      m_thread = ps3::StartThread(Run, work, 1000, 128 * 1024, "std::thread");
+      if (!m_thread)
+         delete work;
+   }
+   thread(thread &&other) noexcept : m_thread(other.m_thread) { other.m_thread = 0; }
+   thread &operator=(thread &&other) noexcept
+   {
+      m_thread = other.m_thread;
+      other.m_thread = 0;
+      return *this;
+   }
+   thread(const thread &) = delete;
+   thread &operator=(const thread &) = delete;
+
+   bool joinable() const noexcept { return m_thread != 0; }
+   id get_id() const noexcept { return id(m_thread); }
+   void join()
+   {
+      ps3::JoinThread(m_thread);
+      m_thread = 0;
+   }
+   void detach()
+   {
+      ps3::DetachThread(m_thread);
+      m_thread = 0;
+   }
+   static unsigned hardware_concurrency() noexcept { return 2; }
+
+private:
+   static void Run(void *argument);
+
+   uint64_t m_thread{};
+};
+
+namespace this_thread
+{
+
+inline thread::id get_id() { return thread::id(ps3::CurrentThread()); }
+inline void yield() { ps3::Yield(); }
+template <class tRep, class tPeriod>
+void sleep_for(const chrono::duration<tRep, tPeriod> &time)
+{
+   const long long us = chrono::duration_cast<chrono::microseconds>(time).count();
+   if (us > 0)
+      ps3::Sleep((uint64_t)us);
+}
+
+} // namespace this_thread
+
+template <>
+struct hash<thread::id>
+{
+   size_t operator()(thread::id id) const noexcept { return (size_t)id.value(); }
+};
+
+} // namespace std
+
+#endif // _GLIBCXX_THREAD

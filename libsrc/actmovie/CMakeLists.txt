@@ -1,3 +1,9 @@
+if(PS3)
+  add_library(dark_actmovie STATIC "${PS3_ENGINE_DIR}/ps3_movie.cpp")
+  dark_configure_library(dark_actmovie)
+  return()
+endif()
+
 add_library(dark_actmovie STATIC
   movie.cpp
   movie_audio_output.cpp

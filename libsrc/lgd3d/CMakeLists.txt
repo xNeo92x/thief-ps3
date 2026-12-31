@@ -3,12 +3,31 @@ add_library(dark_lgd3d STATIC
   legacy_textures.cpp
   legacy_primitives.c
   legacy_texture_manager.c
+)
+dark_configure_library(dark_lgd3d)
+
+if(PS3)
+  target_sources(dark_lgd3d PRIVATE "${PS3_ENGINE_DIR}/ps3_render.cpp")
+  include("${PROJECT_SOURCE_DIR}/cmake/Ps3.cmake")
+  set(shader_directory "${PROJECT_SOURCE_DIR}/ps3/shaders")
+  ps3_shaders(dark_lgd3d
+    "${shader_directory}/scene.vcg"
+    "${shader_directory}/scene_color.fcg"
+    "${shader_directory}/scene_color_fog.fcg"
+    "${shader_directory}/scene_texture.fcg"
+    "${shader_directory}/scene_texture_fog.fcg"
+    "${shader_directory}/scene_light.fcg"
+    "${shader_directory}/scene_light_fog.fcg")
+  target_link_libraries(dark_lgd3d PUBLIC ps3_gfx)
+  return()
+endif()
+
+target_sources(dark_lgd3d PRIVATE
   vulkan.cpp
   vulkan_context.cpp
   vulkan_render_backend.cpp
   vulkan_scene_renderer.cpp
 )
-dark_configure_library(dark_lgd3d)
 
 target_link_libraries(dark_lgd3d PRIVATE Vulkan::Vulkan)
 if(ANDROID)

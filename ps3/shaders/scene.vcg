@@ -1,0 +1,22 @@
+// Triangles of the engine, already projected: x and y in pixels of the logical
+// screen, z in 0..1 and 1/w.
+void main(float4 position : POSITION,
+          float4 color : COLOR0,
+          float4 fog : COLOR1,
+          float2 uv0 : TEXCOORD0,
+          float2 uv1 : TEXCOORD1,
+          uniform float4 screen,   // scale and offset from pixels to -1..1
+          uniform float4 fogColor,
+          out float4 oPosition : POSITION,
+          out float4 oColor : COLOR0,
+          out float4 oFog : COLOR1,
+          out float2 oUv0 : TEXCOORD0,
+          out float2 oUv1 : TEXCOORD1)
+{
+   float w = 1.0 / position.w;
+   oPosition = float4(position.xy * screen.xy + screen.zw, position.z, 1.0) * w;
+   oColor = color;
+   oFog = float4(fogColor.rgb, fog.x);
+   oUv0 = uv0;
+   oUv1 = uv1;
+}

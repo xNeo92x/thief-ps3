@@ -6,7 +6,8 @@ add_library(ps3_base STATIC
   base/ps3_log.cpp
   base/ps3_memory.c
   base/ps3_stdio.c
-  base/ps3_system.cpp)
+  base/ps3_system.cpp
+  base/ps3_thread.cpp)
 target_include_directories(ps3_base PUBLIC base)
 # These functions must not be turned into calls of themselves.
 set_source_files_properties(base/ps3_memory.c PROPERTIES

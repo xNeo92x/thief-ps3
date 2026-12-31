@@ -1,6 +1,8 @@
 #include <sdl_appcore.h>
 
+#ifndef DARK_PLATFORM_PS3
 #include <SDL3/SDL.h>
+#endif
 #include <cstdlib>
 #include <filesystem>
 
@@ -16,8 +18,10 @@ cSDLApplication::cSDLApplication(IUnknown *outer, int argumentCount,
    if (PlatformGetExecutableDirectory(executableDirectory,
          static_cast<int>(sizeof(executableDirectory))))
       m_path = executableDirectory;
+#ifndef DARK_PLATFORM_PS3
    else if (const char *basePath = SDL_GetBasePath())
       m_path = basePath;
+#endif
    else
       m_path = ".";
 

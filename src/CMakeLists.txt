@@ -167,7 +167,7 @@ else()
     -Wl,--start-group ${dark_runner_libraries} -Wl,--end-group m)
 endif()
 
-if(NOT ANDROID AND NOT WIN32)
+if(NOT ANDROID AND NOT WIN32 AND NOT PS3)
   target_link_libraries(thief2 PRIVATE pthread)
 endif()
 
@@ -220,6 +220,16 @@ if(ANDROID)
   add_dependencies(thief2 OpenAL)
 else()
   set_target_properties(thief2 PROPERTIES OUTPUT_NAME thief-runner)
+endif()
+
+if(PS3)
+  include("${PROJECT_SOURCE_DIR}/cmake/Ps3.cmake")
+  target_include_directories(thief2 PRIVATE
+    "${PROJECT_SOURCE_DIR}/libsrc/platform" "${PROJECT_SOURCE_DIR}/h")
+  target_sources(thief2 PRIVATE "${PS3_ENGINE_DIR}/ps3_main.cpp")
+  target_link_libraries(thief2 PRIVATE ps3_gfx)
+  ps3_program(thief2 "Thief Gold" THGD00001)
+  return()
 endif()
 
 if(NOT ANDROID)

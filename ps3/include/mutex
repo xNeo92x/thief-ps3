@@ -1,0 +1,41 @@
+// std::mutex and std::recursive_mutex for the PS3, see ps3_thread.h.
+#ifndef PS3_STD_MUTEX
+#define PS3_STD_MUTEX
+
+#include_next <mutex>
+
+#ifndef _GLIBCXX_HAS_GTHREADS
+#include <ps3_thread.h>
+
+namespace std
+{
+
+class mutex
+{
+public:
+   constexpr mutex() noexcept : m_lock(false) {}
+   void lock() { m_lock.Lock(); }
+   bool try_lock() { return m_lock.TryLock(); }
+   void unlock() { m_lock.Unlock(); }
+   ps3::cLock &ps3_lock() { return m_lock; }
+
+private:
+   ps3::cLock m_lock;
+};
+
+class recursive_mutex
+{
+public:
+   constexpr recursive_mutex() noexcept : m_lock(true) {}
+   void lock() { m_lock.Lock(); }
+   bool try_lock() { return m_lock.TryLock(); }
+   void unlock() { m_lock.Unlock(); }
+
+private:
+   ps3::cLock m_lock;
+};
+
+} // namespace std
+#endif
+
+#endif // PS3_STD_MUTEX

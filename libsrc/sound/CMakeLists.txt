@@ -3,8 +3,8 @@ add_library(dark_sound STATIC
   fade.cpp
   lgsndid.cpp
   mixer.cpp
-  openal_loader.cpp
-  openal.cpp
+  $<IF:$<BOOL:${PS3}>,${PS3_ENGINE_DIR}/ps3_sound.cpp,openal.cpp>
+  $<$<NOT:$<BOOL:${PS3}>>:openal_loader.cpp>
   platform.cpp
   sample.cpp
   sndfmt.cpp

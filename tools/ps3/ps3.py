@@ -8,6 +8,7 @@
                                         push, start, print the log for N seconds
                                         or until TEXT, sending the commands
   ps3.py data [FOLDER]                  upload the game data (only changed files)
+  ps3.py mirror [FOLDER]                copy the game data into the emulator's folder
   ps3.py get FILE [LOCAL]               fetch a file from the program's folder
   ps3.py stop                           ask the program to end
 
@@ -32,8 +33,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 TITLE = "THGD00001"
 APP = "/dev_hdd0/game/" + TITLE
 PORT = 9460
-# Files of the user's copy that the port does not use.
-SKIP_DIRS = {"goodies", "making", "saves", "dromed", "extras"}
+# Files of the user's copy that the port does not use (movies: not yet).
+SKIP_DIRS = {"goodies", "making", "saves", "dromed", "extras", "movies"}
 SKIP_ENDINGS = (".exe", ".dll", ".ax", ".ico", ".pdf", ".txt", ".wri", ".vdf", ".dat", ".ini", ".url",
                 ".zip", ".log", ".lnk", ".hashdb", ".info", ".script", ".msg")
 
@@ -135,20 +136,36 @@ def push(target):
     print("[ps3] uploaded %.1f MB in %.1f s" % (folder.sent / 1e6, time.time() - start))
 
 
+def game_files(source):
+    """The files the port uses: (path, path relative to the folder)."""
+    for directory, names, files in os.walk(source):
+        names[:] = sorted(n for n in names if n.lower() not in SKIP_DIRS)
+        for name in sorted(files):
+            if not name.lower().endswith(SKIP_ENDINGS):
+                local = os.path.join(directory, name)
+                yield local, os.path.relpath(local, source).replace(os.sep, "/")
+
+
+def mirror(source):
+    emulator = os.environ.get("RPCS3_DIR", os.path.expanduser("~/rpcs3"))
+    target = os.path.join(emulator, "config/rpcs3", APP[1:], "USRDIR/THIEF")
+    for local, relative in game_files(source):
+        copy = os.path.join(target, relative)
+        if os.path.exists(copy) and os.path.getsize(copy) == os.path.getsize(local):
+            continue
+        os.makedirs(os.path.dirname(copy), exist_ok=True)
+        subprocess.run(["cp", "--reflink=auto", local, copy], check=True)
+    print("[ps3] game data in %s" % target)
+
+
 def data(source):
     folder = Folder()
     start = time.time()
     count = 0
-    for directory, names, files in os.walk(source):
-        names[:] = sorted(n for n in names if n.lower() not in SKIP_DIRS)
-        for name in sorted(files):
-            if name.lower().endswith(SKIP_ENDINGS):
-                continue
-            local = os.path.join(directory, name)
-            relative = os.path.relpath(local, source)
-            if folder.put(local, APP + "/USRDIR/THIEF/" + relative.replace(os.sep, "/")):
-                count += 1
-                print("[ps3] %s (%.1f MB)" % (relative, os.path.getsize(local) / 1e6), flush=True)
+    for local, relative in game_files(source):
+        if folder.put(local, APP + "/USRDIR/THIEF/" + relative):
+            count += 1
+            print("[ps3] %s (%.1f MB)" % (relative, os.path.getsize(local) / 1e6), flush=True)
     folder.close()
     print("[ps3] %d files, %.1f MB in %.1f s" % (count, folder.sent / 1e6, time.time() - start))
 
@@ -203,7 +220,7 @@ def stop():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=["status", "push", "start", "run", "data", "get", "stop"])
+    parser.add_argument("action", choices=["status", "push", "start", "run", "data", "mirror", "get", "stop"])
     parser.add_argument("-t", type=float, default=30)
     parser.add_argument("-u", default="")
     parser.add_argument("rest", nargs="*")
@@ -229,8 +246,9 @@ def main():
         subprocess.run(command + options.rest[1:])
         cpu, rsx, _ = status()
         print("[ps3] CPU %d C, RSX %d C" % (cpu, rsx))
-    elif options.action == "data":
-        data(options.rest[0] if options.rest else os.environ.get("THIEF_DATA", os.path.expanduser("~/thief_gold")))
+    elif options.action in ("data", "mirror"):
+        source = options.rest[0] if options.rest else os.environ.get("THIEF_DATA", os.path.expanduser("~/thief_gold"))
+        (data if options.action == "data" else mirror)(source)
     elif options.action == "get":
         name = options.rest[0]
         local = options.rest[1] if len(options.rest) > 1 else os.path.basename(name)

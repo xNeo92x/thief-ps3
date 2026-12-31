@@ -1,10 +1,42 @@
 # Build of the PlayStation 3 port (cmake/ps3.toolchain.cmake).
 enable_language(ASM)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_DL_LIBS "") # no shared libraries on the PS3
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+# Everything written for the PS3, except for the engine's backends.
+set(PS3_ENGINE_DIR "${PROJECT_SOURCE_DIR}/ps3/engine")
+
+# std::mutex, std::condition_variable and std::thread, which the toolchain's
+# C++ library lacks.
+include_directories(BEFORE "${PROJECT_SOURCE_DIR}/ps3/include" "${PROJECT_SOURCE_DIR}/ps3/base")
+# The toolchain's <limits.h> leaves it out.
+add_compile_definitions(PATH_MAX=1024)
+
+# ---- Third-party libraries -------------------------------------------------
+
+set(DARK_ENABLE_SQUIRREL OFF CACHE BOOL "Only fan missions need it" FORCE)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Bison.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Zlib.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/LibPng.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Squirrel.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/OggVorbis.cmake")
+
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_EXTENSIONS ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_EXTENSIONS ON)
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+# ---- Engine ----------------------------------------------------------------
+
+# Without a profiler Tracy's header only defines empty macros.
+add_library(dark_profiling INTERFACE)
+target_include_directories(dark_profiling SYSTEM INTERFACE
+  "${PROJECT_SOURCE_DIR}/3rdparty/tracy/public")
+add_library(dark_sanitizers INTERFACE)
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/EngineConfig.cmake")
 
 add_subdirectory(ps3)
+add_subdirectory(libsrc)
+add_subdirectory(src)

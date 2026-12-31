@@ -1,0 +1,72 @@
+// The C99 functions of <cmath>: the toolchain's C++ library leaves them out,
+// the C library has them.
+#ifndef PS3_CMATH
+#define PS3_CMATH
+
+#include_next <cmath>
+
+#undef log2
+#undef log2f
+
+namespace std
+{
+
+#define PS3_MATH_1(kind, name)                                                       \
+   using ::name;                                                                     \
+   inline kind##_or_float_t<float> name(float x) { return ::name##f(x); }            \
+   template <class T, class = typename enable_if<is_integral<T>::value>::type>       \
+   inline kind##_or_float_t<double> name(T x) { return ::name((double)x); }
+#define PS3_MATH_2(name)                                                             \
+   using ::name;                                                                     \
+   inline float name(float x, float y) { return ::name##f(x, y); }
+
+template <class T> using real_or_float_t = T;
+template <class T> using long_or_float_t = long;
+template <class T> using int_or_float_t = int;
+template <class T> using llong_or_float_t = long long;
+
+PS3_MATH_1(real, acosh)
+PS3_MATH_1(real, asinh)
+PS3_MATH_1(real, atanh)
+PS3_MATH_1(real, cbrt)
+PS3_MATH_1(real, erf)
+PS3_MATH_1(real, erfc)
+PS3_MATH_1(real, expm1)
+PS3_MATH_1(real, log1p)
+PS3_MATH_1(real, logb)
+PS3_MATH_1(real, nearbyint)
+PS3_MATH_1(real, rint)
+PS3_MATH_1(real, round)
+PS3_MATH_1(real, tgamma)
+PS3_MATH_1(real, lgamma)
+PS3_MATH_1(real, trunc)
+PS3_MATH_1(real, exp2)
+PS3_MATH_1(int, ilogb)
+PS3_MATH_1(long, lrint)
+PS3_MATH_1(long, lround)
+PS3_MATH_1(llong, llrint)
+PS3_MATH_1(llong, llround)
+PS3_MATH_2(copysign)
+PS3_MATH_2(fdim)
+PS3_MATH_2(fmax)
+PS3_MATH_2(fmin)
+PS3_MATH_2(nextafter)
+PS3_MATH_2(remainder)
+
+#undef PS3_MATH_1
+#undef PS3_MATH_2
+
+// Macros in the C library.
+inline float log2(float x) { return ::logf(x) * 1.44269504088896340736f; }
+inline double log2(double x) { return ::log(x) * 1.44269504088896340736; }
+
+inline float hypot(float x, float y) { return ::sqrtf(x * x + y * y); }
+inline double hypot(double x, double y) { return ::sqrt(x * x + y * y); }
+inline float fma(float x, float y, float z) { return __builtin_fmaf(x, y, z); }
+inline double fma(double x, double y, double z) { return __builtin_fma(x, y, z); }
+inline float scalbn(float x, int n) { return ::scalbnf(x, n); }
+inline double scalbn(double x, int n) { return ::scalbn(x, n); }
+
+} // namespace std
+
+#endif // PS3_CMATH

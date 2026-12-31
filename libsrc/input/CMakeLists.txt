@@ -1,5 +1,5 @@
 add_library(dark_input STATIC
-  gamepad.cpp
+  $<IF:$<BOOL:${PS3}>,${PS3_ENGINE_DIR}/ps3_gamepad.cpp,gamepad.cpp>
   guids.c
   input.cpp
   inpinit.c

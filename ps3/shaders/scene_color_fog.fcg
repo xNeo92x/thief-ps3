@@ -1,0 +1,4 @@
+void main(float4 color : COLOR0, float4 fog : COLOR1, out half4 oColor : COLOR)
+{
+   oColor = half4(lerp(fog.rgb, color.rgb, fog.a), color.a);
+}

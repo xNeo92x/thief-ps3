@@ -1,0 +1,172 @@
+// System events and the remote console, called once per frame by the game shell.
+#include <sdl_events.h>
+
+#include "ps3_gamepad.h"
+#include "ps3_render.h"
+
+#include <event_bridge.h>
+#include <gamepad.h>
+#include <ps3_base.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+extern "C" void CommandExecute(char *command);
+
+namespace
+{
+
+// ---- Remote console -----------------------------------------------------------
+//
+// Lines sent by tools/ps3/console.py are engine commands ("quit_game",
+// "add_hp -5"). Lines with "!" belong to the port:
+//   !pad cross up l2 ... [ms]   holds buttons
+//   !stick lx ly rx ry [ms]     holds the sticks, -1..1, up is positive
+//   !release                    lets go of everything
+//   !wait ms                    delays the following lines
+//   !shot [name]                writes the next picture to USRDIR/name.ppm
+//   !exit, quit                 leaves the program
+
+struct sPadName
+{
+   const char *name;
+   int button;
+};
+
+const sPadName kNames[] = {{"cross", kGamepadButtonA}, {"circle", kGamepadButtonB}, {"square", kGamepadButtonX},
+   {"triangle", kGamepadButtonY}, {"l1", kGamepadButtonLeftShoulder}, {"r1", kGamepadButtonRightShoulder},
+   {"select", kGamepadButtonView}, {"start", kGamepadButtonMenu}, {"l3", kGamepadButtonLeftStick},
+   {"r3", kGamepadButtonRightStick}, {"up", kGamepadButtonDpadUp}, {"down", kGamepadButtonDpadDown},
+   {"left", kGamepadButtonDpadLeft}, {"right", kGamepadButtonDpadRight}, {"l2", kGamepadButtonLeftTrigger},
+   {"r2", kGamepadButtonRightTrigger}};
+
+sGamepadRawState s_test;
+uint64_t s_padEnd;   // 0: until "!release"
+uint64_t s_stickEnd;
+uint64_t s_waitEnd;
+bool s_exit;
+
+uint64_t After(int milliseconds)
+{
+   return milliseconds > 0 ? Ps3Ticks() + (uint64_t)milliseconds * (PS3_TIMEBASE_HZ / 1000) : 0;
+}
+
+void PadCommand(char *arguments)
+{
+   int time = 0;
+   s_test.buttons = 0;
+   s_test.left_trigger = s_test.right_trigger = 0;
+   for (char *word = strtok(arguments, " "); word; word = strtok(NULL, " "))
+   {
+      if (*word >= '0' && *word <= '9')
+      {
+         time = atoi(word);
+         continue;
+      }
+      bool known = false;
+      for (const sPadName &item : kNames)
+         if (!strcmp(item.name, word))
+         {
+            known = true;
+            if (item.button == kGamepadButtonLeftTrigger)
+               s_test.left_trigger = 255;
+            else if (item.button == kGamepadButtonRightTrigger)
+               s_test.right_trigger = 255;
+            else
+               s_test.buttons |= 1u << item.button;
+         }
+      if (!known)
+         Ps3Log("[console] unknown button %s\n", word);
+   }
+   s_padEnd = After(time);
+}
+
+void StickCommand(const char *arguments)
+{
+   float axis[4] = {};
+   int time = 0;
+   sscanf(arguments, "%f %f %f %f %d", &axis[0], &axis[1], &axis[2], &axis[3], &time);
+   s_test.left_x = (int)(axis[0] * 32767.0f);
+   s_test.left_y = (int)(axis[1] * 32767.0f);
+   s_test.right_x = (int)(axis[2] * 32767.0f);
+   s_test.right_y = (int)(axis[3] * 32767.0f);
+   s_stickEnd = After(time);
+}
+
+void Command(char *line)
+{
+   if (!strcmp(line, "quit"))
+   {
+      s_exit = true;
+      return;
+   }
+   if (*line != '!')
+   {
+      Ps3Log("[console] %s\n", line);
+      CommandExecute(line);
+      return;
+   }
+   char *arguments = strchr(line, ' ');
+   if (arguments)
+      *arguments++ = 0;
+   else
+      arguments = line + strlen(line);
+   if (!strcmp(line, "!pad"))
+      PadCommand(arguments);
+   else if (!strcmp(line, "!stick"))
+      StickCommand(arguments);
+   else if (!strcmp(line, "!release"))
+      memset(&s_test, 0, sizeof(s_test));
+   else if (!strcmp(line, "!wait"))
+      s_waitEnd = After(atoi(arguments));
+   else if (!strcmp(line, "!shot"))
+      Ps3RenderScreenshot(*arguments ? arguments : "shot");
+   else if (!strcmp(line, "!exit"))
+      s_exit = true;
+   else if (!Ps3RenderCommand(line + 1, arguments))
+      Ps3Log("[console] unknown command %s\n", line);
+}
+
+void PollConsole()
+{
+   const uint64_t now = Ps3Ticks();
+   if (s_padEnd && now >= s_padEnd)
+   {
+      s_test.buttons = 0;
+      s_test.left_trigger = s_test.right_trigger = 0;
+      s_padEnd = 0;
+   }
+   if (s_stickEnd && now >= s_stickEnd)
+   {
+      s_test.left_x = s_test.left_y = s_test.right_x = s_test.right_y = 0;
+      s_stickEnd = 0;
+   }
+   if (now >= s_waitEnd)
+   {
+      s_waitEnd = 0;
+      char line[512];
+      while (!s_waitEnd && Ps3ConsoleRead(line, sizeof(line)))
+         if (*line)
+         {
+            s_test.connected = 1;
+            Command(line);
+         }
+   }
+   Ps3PadSetTestInput(&s_test);
+}
+
+} // namespace
+
+bool DarkPumpSDLEvents()
+{
+   if (!Ps3SystemPoll())
+      s_exit = true;
+   PollConsole();
+   return s_exit;
+}
+
+bool DarkPumpMovieEvents(bool allowSkip, const char *)
+{
+   return DarkPumpSDLEvents() || (allowSkip && Ps3PadSkipPressed());
+}

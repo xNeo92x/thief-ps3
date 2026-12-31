@@ -1,0 +1,65 @@
+// std::condition_variable for the PS3, see ps3_thread.h.
+#ifndef PS3_STD_CONDITION_VARIABLE
+#define PS3_STD_CONDITION_VARIABLE
+
+#include <mutex>
+#include_next <condition_variable>
+
+#ifndef _GLIBCXX_HAS_GTHREADS
+#include <chrono>
+
+namespace std
+{
+
+enum class cv_status
+{
+   no_timeout,
+   timeout
+};
+
+class condition_variable
+{
+public:
+   constexpr condition_variable() noexcept = default;
+   void notify_one() noexcept { m_condition.NotifyOne(); }
+   void notify_all() noexcept { m_condition.NotifyAll(); }
+
+   void wait(unique_lock<mutex> &lock) { m_condition.Wait(lock.mutex()->ps3_lock(), 0); }
+
+   template <class tPredicate>
+   void wait(unique_lock<mutex> &lock, tPredicate predicate)
+   {
+      while (!predicate())
+         wait(lock);
+   }
+
+   template <class tRep, class tPeriod>
+   cv_status wait_for(unique_lock<mutex> &lock, const chrono::duration<tRep, tPeriod> &time)
+   {
+      const long long us = chrono::duration_cast<chrono::microseconds>(time).count();
+      if (us <= 0)
+         return cv_status::timeout;
+      return m_condition.Wait(lock.mutex()->ps3_lock(), (uint64_t)us) ? cv_status::no_timeout : cv_status::timeout;
+   }
+
+   template <class tRep, class tPeriod, class tPredicate>
+   bool wait_for(unique_lock<mutex> &lock, const chrono::duration<tRep, tPeriod> &time, tPredicate predicate)
+   {
+      const chrono::steady_clock::time_point end = chrono::steady_clock::now() + time;
+      while (!predicate())
+      {
+         const auto left = end - chrono::steady_clock::now();
+         if (left <= left.zero() || wait_for(lock, left) == cv_status::timeout)
+            return predicate();
+      }
+      return true;
+   }
+
+private:
+   ps3::cCondition m_condition;
+};
+
+} // namespace std
+#endif
+
+#endif // PS3_STD_CONDITION_VARIABLE

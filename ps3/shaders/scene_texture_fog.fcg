@@ -1,0 +1,6 @@
+void main(float4 color : COLOR0, float4 fog : COLOR1, float2 uv0 : TEXCOORD0,
+          uniform sampler2D image : TEXUNIT0, out half4 oColor : COLOR)
+{
+   half4 c = tex2D(image, uv0) * color;
+   oColor = half4(lerp(fog.rgb, c.rgb, fog.a), c.a);
+}

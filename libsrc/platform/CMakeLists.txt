@@ -1,5 +1,10 @@
 add_library(dark_platform STATIC)
-if(WIN32)
+if(PS3)
+ target_sources(dark_platform PRIVATE
+   "${PS3_ENGINE_DIR}/ps3_files.cpp"
+   "${PS3_ENGINE_DIR}/ps3_files_hook.c"
+   "${PS3_ENGINE_DIR}/ps3_platform.cpp")
+elseif(WIN32)
  target_sources(dark_platform PRIVATE platform_win32.cpp)
 else()
  target_sources(dark_platform PRIVATE platform_posix.cpp)
@@ -10,7 +15,11 @@ target_include_directories(dark_platform PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-target_link_libraries(dark_platform PUBLIC SDL3::SDL3)
+if(PS3)
+  target_link_libraries(dark_platform PUBLIC ps3_base)
+else()
+  target_link_libraries(dark_platform PUBLIC SDL3::SDL3)
+endif()
 target_link_libraries(dark_platform PRIVATE dark_sanitizers)
 
 target_compile_definitions(dark_platform INTERFACE

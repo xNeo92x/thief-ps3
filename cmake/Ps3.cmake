@@ -35,7 +35,7 @@ endfunction()
 # .self (for the emulator) from the target's ELF file.
 function(ps3_program target title title_id)
   set(content_id "UP0001-${title_id}_00-0000000000000000")
-  set(directory "${CMAKE_CURRENT_BINARY_DIR}/${target}-app")
+  set(directory "${CMAKE_BINARY_DIR}/ps3/${target}-app")
   file(MAKE_DIRECTORY "${directory}/USRDIR")
   add_custom_command(TARGET ${target} POST_BUILD
     COMMAND "${PS3DEV}/ppu/bin/ppu-strip" "$<TARGET_FILE:${target}>" -o "${directory}/stripped.elf"
