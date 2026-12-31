@@ -642,9 +642,36 @@ void set_field(char* struc, void* newdata, const sFieldDesc* desc)
 	memcpy(&struc[desc->offset], newdata, desc->size);
 }
 
+// Stores the low bytes of the value, whatever the byte order.
 void sd_stuff_from_long(void* val, long in, ulong size)
 {
-	memcpy(val, &in, size);
+	switch (size)
+	{
+	case 1:
+	{
+		const uint8 out = static_cast<uint8>(in);
+		memcpy(val, &out, sizeof(out));
+		break;
+	}
+	case 2:
+	{
+		const uint16 out = static_cast<uint16>(in);
+		memcpy(val, &out, sizeof(out));
+		break;
+	}
+	case 4:
+	{
+		const uint32 out = static_cast<uint32>(in);
+		memcpy(val, &out, sizeof(out));
+		break;
+	}
+	case sizeof(long):
+		memcpy(val, &in, sizeof(in));
+		break;
+	default:
+		Warning(("Invalid size for integer %d\n", (int)size));
+		break;
+	}
 }
 
 long sd_cast_to_long(const void* val, ulong size, BOOL is_signed)

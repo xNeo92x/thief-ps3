@@ -1204,7 +1204,8 @@ private:
          case kMT_Vector:
             data = AllocGuest(12, error);
             if (!data || !value.pVec ||
-                !memory->Load(data, value.pVec, 12, error)) return false;
+                !memory->LoadVector(data, &value.pVec->x, error))
+               return false;
             break;
          default:
             if (error) *error = "native service returned invalid multiparm";
@@ -1247,7 +1248,7 @@ private:
                                 const mxs_vector &vector,
                                 std::string *error)
    {
-      return memory->Load(address, &vector, 12, error);
+      return memory->LoadVector(address, &vector.x, error);
    }
 
    static bool ReadGuestObjectReference(osm32::cMemory *memory,
@@ -1613,18 +1614,19 @@ private:
       uint32_t objectId, value;
       if (!Argument(*state, *memory, 1, &objectId, error)) return false;
       void **vtable = *reinterpret_cast<void ***>(service);
-      typedef uint32_t (LGAPI *tOne)(void *, uint32_t);
-      typedef uint32_t (LGAPI *tTwo)(void *, uint32_t, uint32_t);
+      const object door(static_cast<int32_t>(objectId));
+      typedef BOOL (LGAPI *tOne)(void *, object);
+      typedef BOOL (LGAPI *tTwo)(void *, object, int);
       if (slot >= 5 && slot <= 8 || slot == 10)
       {
-         value = reinterpret_cast<tOne>(vtable[slot])(service, objectId);
+         value = reinterpret_cast<tOne>(vtable[slot])(service, door);
          return Return(state, memory, 8, value, error);
       }
       if (slot == 9)
       {
          if (!Argument(*state, *memory, 2, &value, error)) return false;
-         value = reinterpret_cast<tTwo>(vtable[slot])(service, objectId,
-                                                      value);
+         value = reinterpret_cast<tTwo>(vtable[slot])(
+            service, door, static_cast<int32_t>(value));
          return Return(state, memory, 12, value, error);
       }
       if (error) *error = "unsupported Door service method";
@@ -1977,19 +1979,20 @@ private:
       void **vtable = *reinterpret_cast<void ***>(service);
       uint32_t first, second, third;
       std::string name;
-      typedef uint32_t (LGAPI *tString)(void *, const char *);
-      typedef uint32_t (LGAPI *tObjString)(void *, uint32_t, const char *);
-      typedef uint32_t (LGAPI *tObjStringType)(void *, uint32_t,
-                                               const char *, uint32_t);
-      typedef uint32_t (LGAPI *tStringIntType)(void *, const char *,
-                                               uint32_t, uint32_t);
+      typedef int (LGAPI *tString)(void *, const char *);
+      typedef BOOL (LGAPI *tObjString)(void *, object, const char *);
+      typedef BOOL (LGAPI *tObjStringType)(void *, object,
+                                           const char *, uint32_t);
+      typedef HRESULT (LGAPI *tStringIntType)(void *, const char *,
+                                              int, uint32_t);
       if (slot == 5)
       {
          if (!Argument(*state, *memory, 1, &first, error) ||
              !StringArgument(*state, memory, 2, &name, error) ||
              !Argument(*state, *memory, 3, &third, error)) return false;
          first = reinterpret_cast<tObjStringType>(vtable[slot])(
-            service, first, name.c_str(), third);
+            service, object(static_cast<int32_t>(first)), name.c_str(),
+            third);
          return Return(state, memory, 16, first, error);
       }
       if (slot == 6)
@@ -1997,7 +2000,7 @@ private:
          if (!Argument(*state, *memory, 1, &first, error) ||
              !StringArgument(*state, memory, 2, &name, error)) return false;
          first = reinterpret_cast<tObjString>(vtable[slot])(
-            service, first, name.c_str());
+            service, object(static_cast<int32_t>(first)), name.c_str());
          return Return(state, memory, 12, first, error);
       }
       if (slot == 7)
@@ -2006,7 +2009,7 @@ private:
              !Argument(*state, *memory, 2, &second, error) ||
              !Argument(*state, *memory, 3, &third, error)) return false;
          first = reinterpret_cast<tStringIntType>(vtable[slot])(
-            service, name.c_str(), second, third);
+            service, name.c_str(), static_cast<int32_t>(second), third);
          return Return(state, memory, 16, first, error);
       }
       if (slot >= 8 && slot <= 10)
@@ -2581,21 +2584,21 @@ private:
       if (slot == 12 || slot == 13)
       {
          if (!Argument(*state, *memory, 1, &args[0], error)) return false;
-         object result;
-         reinterpret_cast<object *(LGAPI *)(void *, object *)>(vtable[slot])(
-            service, &result);
+         // A structure result has to be part of the type that is called:
+         // where it is returned depends on the platform.
+         const object result = reinterpret_cast<object (LGAPI *)(void *)>(
+            vtable[slot])(service);
          return ReturnObject(state, memory, args[0], 8, result, error);
       }
       if (slot == 20)
       {
-         object target, result;
+         object target;
          if (!Argument(*state, *memory, 1, &args[0], error) ||
              !Argument(*state, *memory, 2, &args[1], error) ||
              !ReadGuestObjectReference(memory, args[1], &target, error))
             return false;
-         reinterpret_cast<object *(LGAPI *)(
-            void *, object *, const object *)>(vtable[slot])(
-               service, &result, &target);
+         const object result = reinterpret_cast<object (LGAPI *)(
+            void *, const object *)>(vtable[slot])(service, &target);
          return ReturnObject(state, memory, args[0], 12, result, error);
       }
       if (error) *error = "unsupported Networking service method";
@@ -2639,11 +2642,9 @@ private:
          return false;
       }
       void **vtable = *reinterpret_cast<void ***>(service);
-      boolean result;
-      reinterpret_cast<boolean *(LGAPI *)(
-         void *, boolean *, object, const char *)>(vtable[slot])(
-            service, &result, object(static_cast<int32_t>(objectId)),
-            name.c_str());
+      const boolean result = reinterpret_cast<boolean (LGAPI *)(
+         void *, object, const char *)>(vtable[slot])(
+            service, object(static_cast<int32_t>(objectId)), name.c_str());
       return ReturnBoolean(state, memory, resultAddress, 16, result, error);
    }
 
@@ -3041,11 +3042,10 @@ private:
          if (!ReadGuestVector(memory, vectorAddress, &velocity, error))
             return false;
          const cScrVec nativeVelocity(velocity);
-         object result;
-         reinterpret_cast<object *(LGAPI *)(
-            void *, object *, object, object, float, integer,
+         const object result = reinterpret_cast<object (LGAPI *)(
+            void *, object, object, float, integer,
             const cScrVec *)>(vtable[slot])(
-               unknown, &result, object(static_cast<int32_t>(second)),
+               unknown, object(static_cast<int32_t>(second)),
                object(static_cast<int32_t>(third)), power,
                integer(static_cast<int32_t>(fifth)), &nativeVelocity);
          return ReturnObject(state, memory, first, 28, result, error);

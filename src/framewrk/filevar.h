@@ -107,7 +107,7 @@ class cFileVarBase : public sFileVarData
    TagVersion mLoadedVersion;
 
 public: 
-   cFileVarBase();  
+   cFileVarBase(tDiskOrderFunc order);
    virtual ~cFileVarBase(); 
 
    virtual void Reset();  // clear to default value
@@ -155,7 +155,7 @@ class cFileVar : public TYPE, public cFileVarBase
 {
    TYPE& Var() { return *this; }; 
 public:
-   cFileVar() { mDesc = DESC; mSize = sizeof(TYPE), mBlock = &Var(); mOrder = &DiskOrderAs<TYPE>; }
+   cFileVar() : cFileVarBase(&DiskOrderAs<TYPE>) { mDesc = DESC; mSize = sizeof(TYPE), mBlock = &Var(); }
 
 };
 
@@ -180,6 +180,7 @@ public:
              const char* init_game,
              TYPE ** ppPublic = NULL,
              const TYPE * pDefVal = NULL)
+      : cFileVarBase(&DiskOrderAs<TYPE>)
    {
       strncpy(tag.label, init_tag, sizeof(tag.label) - 1);
       tag.label[sizeof(tag.label) - 1] = 0;
@@ -195,7 +196,6 @@ public:
       mDesc = this; 
       mSize = sizeof(TYPE), 
       mBlock = &Var(); 
-      mOrder = &DiskOrderAs<TYPE>;
       
       m_pDefVal = pDefVal;
 

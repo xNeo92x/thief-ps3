@@ -48,6 +48,8 @@ class cMemory
 public:
    bool Map(uint32_t base, uint32_t size, unsigned access, std::string *error);
    bool Load(uint32_t address, const void *source, size_t size, std::string *error);
+   // Load copies bytes; numbers have to go through this in guest byte order.
+   bool LoadVector(uint32_t address, const float source[3], std::string *error);
 
    bool Read8(uint32_t address, uint8_t *value, std::string *error) const;
    bool Read16(uint32_t address, uint16_t *value, std::string *error) const;

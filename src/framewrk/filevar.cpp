@@ -49,8 +49,9 @@ static inline cFileVarList& VarList()
 //
 
 
-cFileVarBase::cFileVarBase()
+cFileVarBase::cFileVarBase(tDiskOrderFunc order)
 {
+   mOrder = order;
    mLoadedVersion.major = 0;
    mLoadedVersion.minor = 0;
    VarList().Append(this); 

@@ -810,6 +810,11 @@ BOOL cNetMsg::UnmarshalParams(uchar *ptr, ObjID fromPlayer, ObjID *pForwardTo)
    while (pParam->type != kNMPT_End) {
       switch(pParam->type) {
          case kNMPT_Int:
+            // See DoLoopback for the sign.
+            m_ppParams[i] = (uintptr_t)(intptr_t)*((int *) ptr);
+            ptr += sizeof(int);
+            break;
+
          case kNMPT_UInt:
             m_ppParams[i] = *((uint *) ptr);
             ptr += sizeof(uint);
@@ -1309,8 +1314,13 @@ void cNetMsg::DoLoopback(va_list pArgs)
             m_ppParams[i] = reinterpret_cast<uintptr_t>(
                va_arg(pArgs, const char *));
             break;
+         case kNMPT_UInt:
+            m_ppParams[i] = va_arg(pArgs, uint);
+            break;
          default:
-            m_ppParams[i] = va_arg(pArgs, DWORD);
+            // The handler is called with whole registers.  A negative number
+            // has to fill all of one, or a 64-bit handler sees a large one.
+            m_ppParams[i] = (uintptr_t)(intptr_t)va_arg(pArgs, int);
             break;
       }
    }

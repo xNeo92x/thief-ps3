@@ -1,6 +1,7 @@
 // System events and the remote console, called once per frame by the game shell.
 #include <sdl_events.h>
 
+#include "ps3_events.h"
 #include "ps3_gamepad.h"
 #include "ps3_render.h"
 
@@ -12,7 +13,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <string>
+
 extern "C" void CommandExecute(char *command);
+extern "C" uint32_t dbSave(const char *file, uint32_t parts);
 
 namespace
 {
@@ -26,6 +30,8 @@ namespace
 //   !release                    lets go of everything
 //   !wait ms                    delays the following lines
 //   !shot [name]                writes the next picture to USRDIR/name.ppm
+//   !savedb name [hex]          writes the object database to USRDIR/name;
+//                               hex: the parts, see edbFiletype_
 //   !exit, quit                 leaves the program
 
 struct sPadName
@@ -46,6 +52,7 @@ uint64_t s_padEnd;   // 0: until "!release"
 uint64_t s_stickEnd;
 uint64_t s_waitEnd;
 bool s_exit;
+std::string s_queue;
 
 uint64_t After(int milliseconds)
 {
@@ -94,6 +101,25 @@ void StickCommand(const char *arguments)
    s_stickEnd = After(time);
 }
 
+bool NextLine(char *line, size_t size)
+{
+   if (s_queue.empty())
+      return Ps3ConsoleRead(line, size);
+   const size_t end = s_queue.find(';');
+   snprintf(line, size, "%s", s_queue.substr(0, end).c_str());
+   s_queue.erase(0, end == std::string::npos ? end : end + 1);
+   return true;
+}
+
+void SaveDatabase(const char *arguments)
+{
+   char name[64] = "database.cow";
+   unsigned parts = 0x71f00; // kFiletypeAll
+   sscanf(arguments, "%63s %x", name, &parts);
+   const std::string path = std::string(PS3_USR_DIR "/") + name;
+   Ps3Log("[console] %s: %x\n", path.c_str(), dbSave(path.c_str(), parts));
+}
+
 void Command(char *line)
 {
    if (!strcmp(line, "quit"))
@@ -122,6 +148,8 @@ void Command(char *line)
       s_waitEnd = After(atoi(arguments));
    else if (!strcmp(line, "!shot"))
       Ps3RenderScreenshot(*arguments ? arguments : "shot");
+   else if (!strcmp(line, "!savedb"))
+      SaveDatabase(arguments);
    else if (!strcmp(line, "!exit"))
       s_exit = true;
    else if (!Ps3RenderCommand(line + 1, arguments))
@@ -146,7 +174,7 @@ void PollConsole()
    {
       s_waitEnd = 0;
       char line[512];
-      while (!s_waitEnd && Ps3ConsoleRead(line, sizeof(line)))
+      while (!s_waitEnd && NextLine(line, sizeof(line)))
          if (*line)
          {
             s_test.connected = 1;
@@ -157,6 +185,13 @@ void PollConsole()
 }
 
 } // namespace
+
+void Ps3ConsoleQueue(const char *commands)
+{
+   if (!s_queue.empty())
+      s_queue += ';';
+   s_queue += commands;
+}
 
 bool DarkPumpSDLEvents()
 {

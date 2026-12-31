@@ -8,6 +8,7 @@
 #   -u TEXT  stop as soon as the output contains TEXT
 #   -w TEXT  send the console commands once the output contains TEXT
 #   -a ARGS  arguments for the engine, separated by spaces
+#   -c LIST  console commands for the first frame, separated by ";"
 #   -l N     print the last N lines (default 60)
 #   -m LIST  more commands for rpcs3_gdb.py after a crash, for example "mem=r3:64"
 #   -n       no graphics (null renderer)
@@ -17,14 +18,15 @@
 # The emulator uses its own folder ($RPCS3_DIR), not the user's RPCS3 settings.
 # The program's folder is dev_hdd0/game/<title>/USRDIR in there.
 . "$(dirname "$0")/env.sh"
-seconds=40; graphics=1; until=; after=; arguments=; lines=60; memory=
-while getopts "t:nu:w:a:l:m:" option; do
+seconds=40; graphics=1; until=; after=; arguments=; commands=; lines=60; memory=
+while getopts "t:nu:w:a:c:l:m:" option; do
   case $option in
     t) seconds=$OPTARG ;;
     n) graphics=0 ;;
     u) until=$OPTARG ;;
     w) after=$OPTARG ;;
     a) arguments=$OPTARG ;;
+    c) commands=$OPTARG ;;
     l) lines=$OPTARG ;;
     m) memory=$OPTARG ;;
     *) exit 2 ;;
@@ -39,7 +41,7 @@ app=$home/dev_hdd0/game/$title
 mkdir -p "$app/USRDIR"
 cp "$build/ps3/$target-app/PARAM.SFO" "$build/ps3/$target-app/ICON0.PNG" "$app/"
 cp "$build/ps3/$target-app/$target.fake.self" "$app/USRDIR/EBOOT.BIN"
-printf '%s\n' $arguments > "$app/USRDIR/arguments.txt"
+printf '%s\n' $arguments "commands=$commands" > "$app/USRDIR/arguments.txt"
 
 config=$RPCS3_DIR/run.yml
 renderer=Vulkan; [ $graphics = 0 ] && renderer=Null

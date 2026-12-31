@@ -148,6 +148,20 @@ bool cMemory::Load(uint32_t address, const void *source, size_t size,
    return true;
 }
 
+bool cMemory::LoadVector(uint32_t address, const float source[3],
+                         std::string *error)
+{
+   uint8_t bytes[12];
+   for (unsigned i = 0; i < 3; ++i)
+   {
+      uint32_t bits;
+      memcpy(&bits, &source[i], sizeof(bits));
+      for (unsigned j = 0; j < 4; ++j)
+         bytes[i * 4 + j] = static_cast<uint8_t>(bits >> (j * 8));
+   }
+   return Load(address, bytes, sizeof(bytes), error);
+}
+
 bool cMemory::Read8(uint32_t address, uint8_t *value, std::string *error) const
 {
    const sRegion *region = Find(address, 1, kMemRead);

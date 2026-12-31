@@ -120,7 +120,8 @@ class cMyFileVar : public TYPE, public cFileVarBase
 {
    TYPE& Var() { return *this; };
 public:
-   cMyFileVar(const sFileVarDesc*pDesc) { mDesc = pDesc; mSize = sizeof(TYPE), mBlock = &Var(); }
+   cMyFileVar(const sFileVarDesc*pDesc) : cFileVarBase(&DiskOrderAs<TYPE>)
+      { mDesc = pDesc; mSize = sizeof(TYPE), mBlock = &Var(); }
 };
 
 // the class for actual global variables

@@ -1,7 +1,9 @@
 // Start of the game on the PS3, instead of src/entry/main.cpp.
 //
 // The game data lies in USRDIR/THIEF. USRDIR/arguments.txt may hold arguments
-// for the engine, one per line (for example quickstart=MISS1.MIS).
+// for the engine, one per line (for example quickstart=MISS1.MIS), and a line
+// commands=... with console commands for the first frame (ps3_events.h).
+#include "ps3_events.h"
 #include "ps3_files.h"
 
 #include <platform_services.h>
@@ -49,7 +51,9 @@ void ReadArguments()
    while (fgets(line, sizeof(line), file))
    {
       line[strcspn(line, "\r\n")] = 0;
-      if (line[0] && line[0] != '#')
+      if (!strncmp(line, "commands=", 9))
+         Ps3ConsoleQueue(line + 9);
+      else if (line[0] && line[0] != '#')
          s_arguments.push_back(line);
    }
    fclose(file);

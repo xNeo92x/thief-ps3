@@ -151,7 +151,7 @@ bool cModule::WriteValue(uint32_t address, const sValue &value,
       if (!data)
          return false;
       allocations->push_back(data);
-      if (!m_cpu.Memory().Load(data, value.vector, 12, error))
+      if (!m_cpu.Memory().LoadVector(data, value.vector, error))
          return false;
    }
    return m_cpu.Memory().Write32(address, data, error) &&
