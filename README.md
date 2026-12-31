@@ -3,8 +3,9 @@
 A native PlayStation 3 port of the Dark Engine, made to run *Thief Gold* from
 your own copy of the game.
 
-**Status: early work in progress.** Nothing playable yet. The graphics base
-runs on the console: 1920x1080 at 60 frames per second. See
+**Status: early work in progress.** The training mission starts on the console
+and its first room runs at 60 frames per second in 1920x1080. There is no sound
+yet, and larger levels will still be slower. See
 [docs/ps3-port.md](docs/ps3-port.md) for the design, the measurements and the
 current state.
 

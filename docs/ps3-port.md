@@ -64,3 +64,48 @@ is visible.
 
 The emulator is good for finding errors early, not for speed: it is faster than
 the console in most things and more forgiving in others.
+
+## State (2026-12-31)
+
+**Runs on the console:** the start room of the training mission (`MISS1.MIS`)
+at 1920x1080: 59.9 fps, 13.4 ms of work on the PPE and 8.5-9.3 ms on the RSX per
+frame, 45 seconds without an error. Two dips to 52-54 fps while textures were
+loaded. This is still the engine's own drawing code behind a plain RSX backend.
+The PPE needs about six times as long as the PC in the emulator, so the start of
+`MISS2.MIS` (2.9-3.5 ms there) will probably miss 60 fps (estimate, not measured).
+
+**Checked in the emulator only:** the controls (bow with L2/R2, aim assist
+`bow_aim_assist` 0..2 and `bow_aim_speed`, menus with the D-pad). The aim assist
+has only been tried without a target.
+
+**Found out on the way**
+
+- A fault on a retail console silently ends only the thread it happens in. There
+  is no crash report.
+- `lfs`, `lfd`, `stfs` and `stfd` end the thread at an address that is not a
+  multiple of 4; integer accesses work everywhere. The emulator hides this.
+  `PS3_BUILD=build-align tools/ps3/build.sh thief2` makes a build that prints
+  such places. `MISS1.MIS` is clean. For `MISS2.MIS` this is **open**: that build
+  ran out of memory before the level was shown. The RSX buffer in main memory
+  (`kHostSize`, 64 MB) only needs 52 MB.
+- Data files stay little-endian and are converted while loading
+  (`h/diskorder.h`; `tools/ps3/disktables.py` makes the tables). The object
+  database was compared with the PC version after loading.
+- The engine is built with `-ffp-contract=off`, so that it rounds like the PC.
+
+**Sound, begun:** `ps3/sound` holds the mixer for one SPU (64 voices, resampling
+to 48 kHz, low-pass, reverb, limiter; `mix.h` is its interface). It compiles, but
+has never run and is not part of the build yet. Missing:
+
+1. The PPU side: a thread that waits for the audio port's event, collects the
+   results of the last job and signals the next one. Free a sound's buffer only
+   after the last job that used it. A ring needs a gap before the read position,
+   because the filter reads 3 frames back.
+2. `ps3/engine/ps3_sound.cpp`: the engine's mixer and sample classes on top
+   (model: `libsrc/sound/openal.cpp`); now a stub without sound.
+3. Byte order: 16-bit PCM data and the first sample in each ADPCM block
+   (`libsrc/sndutil/imaadpcm.cpp`), songs (`songfile.cpp`), schemas.
+
+**After that:** an own world renderer (static vertex buffers, texture and
+lightmap in one pass, transform and lighting on the RSX), because the PPE is the
+narrow place; then the controls on the console, other missions, savegames.
