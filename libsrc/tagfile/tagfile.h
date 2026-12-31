@@ -17,6 +17,8 @@
 
 #include <vernum.h>
 
+#include <diskorder.h>
+
 ////////////////////////////////////////////////////////////
 // TAG FILE ABSTRACTION
 //
@@ -251,6 +253,24 @@ DECLARE_INTERFACE_(ITagFile, IUnknown)
 
 #define ITagFile_Move(p, a, b)      COMCall2(p, Move, a, b)
 
+#ifdef __cplusplus
+   //------------------------------------------------------------
+   // The same for data with a type. The file is little-endian, these
+   // convert the values (see diskorder.h). The functions above move bytes.
+   //
+   template <class T> long Read(T* buf, int buflen)
+   {
+      return DiskRead(buf,buflen,[this](void* p, long n) { return Read((char*)p,(int)n); });
+   }
+   template <class T> long Write(const T* buf, int buflen)
+   {
+      return DiskWrite(buf,buflen,[this](const void* p, long n) { return Write((const char*)p,(int)n); });
+   }
+   template <class T> long Move(T* buf, int buflen)
+   {
+      return OpenMode() == kTagOpenWrite ? Write(buf,buflen) : Read(buf,buflen);
+   }
+#endif
 };
 
 #undef INTERFACE 
@@ -269,6 +289,25 @@ DECLARE_INTERFACE_(ITagFileIter, IUnknown)
 }; 
 
 #undef INTERFACE
+
+#ifdef __cplusplus
+//------------------------------------------------------------
+// Many parts of the engine load and save themselves through a function
+// "func(void* buf, size_t elsize, size_t nelem)" that they get.  This class
+// takes its place: it moves the data from or to the open block.
+//
+class cTagFileMover
+{
+   ITagFile* mpFile;
+public:
+   cTagFileMover(ITagFile* file) : mpFile(file) {}
+
+   template <class T> long operator()(T* buf, size_t elsize, size_t nelem) const
+   {
+      return mpFile->Move(buf,(int)(elsize*nelem));
+   }
+};
+#endif
 
 #endif // __TAGFILE_H
 

@@ -110,15 +110,15 @@ void cSpeechDomain::Load(ITagFile *pFile)
    m_Tag.Load(pFile);
    m_Value.Load(pFile);
 
-   ITagFile_Read(pFile, (char *) &iTemp, sizeof(iTemp));
+   pFile->Read(&iTemp, sizeof(iTemp));
    m_ConceptPriority.SetSize(iTemp);
    piTemp = m_ConceptPriority.AsPointer();
-   ITagFile_Read(pFile, (char *) piTemp, iTemp * sizeof(piTemp[0]));
+   pFile->Read(piTemp, iTemp * sizeof(piTemp[0]));
 
-   ITagFile_Read(pFile, (char *) &iTemp, sizeof(iTemp));
+   pFile->Read(&iTemp, sizeof(iTemp));
    m_TagFlags.SetSize(iTemp);
    piTemp = m_TagFlags.AsPointer();
-   ITagFile_Read(pFile, (char *) piTemp, iTemp * sizeof(piTemp[0]));
+   pFile->Read(piTemp, iTemp * sizeof(piTemp[0]));
 }
 
 
@@ -133,13 +133,13 @@ void cSpeechDomain::Save(ITagFile *pFile)
 
    iTemp = m_ConceptPriority.Size();
    piTemp = m_ConceptPriority.AsPointer();
-   ITagFile_Write(pFile, (char *) &iTemp, sizeof(iTemp));
-   ITagFile_Write(pFile, (char *) piTemp, iTemp * sizeof(piTemp[0]));
+   pFile->Write(&iTemp, sizeof(iTemp));
+   pFile->Write(piTemp, iTemp * sizeof(piTemp[0]));
 
    iTemp = m_TagFlags.Size();
    piTemp = m_TagFlags.AsPointer();
-   ITagFile_Write(pFile, (char *) &iTemp, sizeof(iTemp));
-   ITagFile_Write(pFile, (char *) piTemp, iTemp * sizeof(piTemp[0]));
+   pFile->Write(&iTemp, sizeof(iTemp));
+   pFile->Write(piTemp, iTemp * sizeof(piTemp[0]));
 }
 
 

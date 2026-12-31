@@ -26,6 +26,11 @@ enum
 // Reads the names below the data folder. Returns the number of files.
 int Ps3FilesInit(const char *root);
 
+// The folder of the game on the computer it was installed on, for example
+// C:\\Program Files\\Thief Gold. Paths in there mean the data folder: the game's
+// install.cfg names its resources that way.
+void Ps3FilesSetInstallPath(const char *path);
+
 // Makes an absolute path with the spelling of the disk. If the file does not
 // exist, the existing folders have the right spelling and the rest stays.
 int Ps3FilesResolve(const char *path, char *result, size_t size);

@@ -27,7 +27,12 @@ typedef int ObjID;
 //
 // Functions
 //
+#ifdef __cplusplus
+#include <tagfile.h>
+typedef cTagFileMover RoomReadWrite;
+#else
 typedef void (*RoomReadWrite) (void *buf, size_t elsize, size_t nelem);
+#endif
 
 ////////////////////////
 //

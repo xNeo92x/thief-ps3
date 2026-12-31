@@ -1,4 +1,4 @@
-add_library(dark_platform STATIC)
+add_library(dark_platform STATIC diskorder.cpp)
 if(PS3)
  target_sources(dark_platform PRIVATE
    "${PS3_ENGINE_DIR}/ps3_files.cpp"

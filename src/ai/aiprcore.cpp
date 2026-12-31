@@ -839,7 +839,7 @@ class cAIModeDataOps : public cSimpleDataOps
 public:
    STDMETHOD_(sDatum,New)()
    {
-      return (void *)(kAIM_Normal);
+      return PropertyValueToDatum((eAIMode)kAIM_Normal);
    }
 };
 

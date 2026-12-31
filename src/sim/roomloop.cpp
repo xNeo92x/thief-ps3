@@ -76,18 +76,11 @@ TagVersion AIRoomDBVersion = { 0, 5 };
 TagFileTag RoomEAXTag = { "ROOM_EAX" };
 TagVersion RoomEAXVersion = { 0, 1 };
 
-static ITagFile* tagfile = NULL;
-static void movefunc(void *buf, size_t elsize, size_t nelem)
-{
-   ITagFile_Move(tagfile,(char*)buf,(int)(elsize*nelem));
-}
-
 static BOOL setup_tagfile(ITagFile* file, TagFileTag *tag,
                           TagVersion *version)
 {
    HRESULT result;
    TagVersion found_version = *version;
-   tagfile = file;
 
    result = file->OpenBlock(tag, &found_version);
    if (!VersionNumsEqual(&found_version,version))
@@ -157,12 +150,12 @@ static void db_message(DispatchData* msg)
          {
             if (setup_tagfile(data.save, &RoomSystemTag, &RoomSystemVersion))
             {
-               SaveRooms(movefunc);
+               SaveRooms(data.save);
                cleanup_tagfile(data.save);
             }
             if (setup_tagfile(data.save, &AIRoomDBTag, &AIRoomDBVersion))
             {
-               SaveAIRoomDatabase(movefunc);
+               SaveAIRoomDatabase(data.save);
                cleanup_tagfile(data.save);
             }
             if (setup_tagfile(data.save, &RoomEAXTag, &RoomEAXVersion))
@@ -187,12 +180,12 @@ static void db_message(DispatchData* msg)
          {
             if (setup_tagfile(data.load, &RoomSystemTag, &RoomSystemVersion))
             {
-               LoadRooms(movefunc);
+               LoadRooms(data.load);
                cleanup_tagfile(data.load);
             }
             if (setup_tagfile(data.load, &AIRoomDBTag, &AIRoomDBVersion))
             {
-               LoadAIRoomDatabase(movefunc);
+               LoadAIRoomDatabase(data.load);
                cleanup_tagfile(data.save);
             }
             if (setup_tagfile(data.load, &RoomEAXTag, &RoomEAXVersion))

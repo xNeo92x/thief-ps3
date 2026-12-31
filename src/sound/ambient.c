@@ -9,6 +9,7 @@
 // ambprop has the prop sys side
 
 #include <stdlib.h>
+#include <diskorder.h>
 #include <string.h>
 
 #include <mprintf.h>
@@ -435,6 +436,7 @@ BOOL AmbientSave(ITagFile *file)
    if (result == S_OK)
    {
       ObjID obj = (cur_env_idx != -1) ? ambObjID(cur_env_idx) : OBJ_NULL;
+      DiskOrder32(&obj, 1);
       ITagFile_Write(file, (char *) &obj, sizeof(obj));
       ITagFile_CloseBlock(file);
    }
@@ -459,6 +461,7 @@ BOOL AmbientLoad(ITagFile *file)
     && found_version.minor == AmbientVersion.minor)
    {
       ITagFile_Read(file, (char *) &restore_obj, sizeof(restore_obj));
+      DiskOrder32(&restore_obj, 1);
       ITagFile_CloseBlock(file);
    }
    return rv;

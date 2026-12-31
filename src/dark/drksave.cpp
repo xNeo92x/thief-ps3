@@ -98,7 +98,7 @@ HRESULT DarkSaveGameInternal(const char* descstr, ITagFile* file)
    if (FAILED(file->OpenBlock(&desc_tag,&v)))
       return kDarkSaveBlockOpen; 
    
-   int len = file->Write((char*)&desc,sizeof(desc)); 
+   int len = file->Write(&desc,sizeof(desc)); 
 
    if (FAILED(file->CloseBlock()))
       return kDarkSaveBlockClose; 
@@ -223,7 +223,7 @@ HRESULT DarkLoadGameInternal(ITagFile* file)
    if (FAILED(file->OpenBlock(&desc_tag,&v)))
       return kDarkSaveBlockOpen; 
 
-   int len = file->Read((char*)&desc,sizeof(desc)); 
+   int len = file->Read(&desc,sizeof(desc)); 
 
    if (FAILED(file->CloseBlock()))
       return kDarkSaveBlockClose; 
@@ -399,7 +399,7 @@ BOOL DarkLoadGameDescription(ITagFile* file, char* buf, int buflen)
    }
 
    sSaveGameDesc desc; 
-   int len = file->Read((char*)&desc,sizeof(desc)); 
+   int len = file->Read(&desc,sizeof(desc)); 
 
    file->CloseBlock(); 
 
@@ -426,7 +426,7 @@ BOOL DarkGameIsMidMission(ITagFile* file)
    }
 
    sSaveGameDesc desc; 
-   int len = file->Read((char*)&desc,sizeof(desc)); 
+   int len = file->Read(&desc,sizeof(desc)); 
 
    file->CloseBlock(); 
 

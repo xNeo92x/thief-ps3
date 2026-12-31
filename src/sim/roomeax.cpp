@@ -180,21 +180,21 @@ void cRoomEAX::Read(ITagFile *file)
 {
    int size;
 
-   file->Read((char *)&size, sizeof(int));
+   file->Read(&size, sizeof(int));
    m_acousticsIndex.SetSize(size);
 
    for (int i=0; i<size; i++)
-      file->Read((char *)&m_acousticsIndex[i], sizeof(int));
+      file->Read(&m_acousticsIndex[i], sizeof(int));
 }
 
 void cRoomEAX::Write(ITagFile *file) const
 {
    int size = m_acousticsIndex.Size();
 
-   file->Write((char *)&size, sizeof(size));
+   file->Write(&size, sizeof(size));
 
    for (int i=0; i<size; i++)
-      file->Write((char *)&m_acousticsIndex[i], sizeof(int));
+      file->Write(&m_acousticsIndex[i], sizeof(int));
 }
 
 ////////////////////////////////////////

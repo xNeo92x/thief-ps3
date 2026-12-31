@@ -108,13 +108,18 @@ typedef struct wrBspNode
 {
    union
    {
-      struct
+      struct // the flags are the upper 8 bits of the parent index
       {
+#ifdef DARK_BIG_ENDIAN
+         uchar flags; // defined in wrbsp.h
+#endif
          uchar pad1;
          uchar pad2;
          uchar pad3;
 
+#ifndef DARK_BIG_ENDIAN
          uchar flags; // defined in wrbsp.h
+#endif
       };
       struct
       {

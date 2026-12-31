@@ -284,7 +284,7 @@ inline void sScrMsg::Set(ObjID toWhom, const char * pszMessage)
 
 inline int sScrMsg::PersistentVersion(int version)
 {
-   (*gm_pfnIO)(gm_pContextIO, &version, sizeof(int));
+   gm_pfnIO(gm_pContextIO, &version, sizeof(int));
 
    return version;
 }

@@ -68,7 +68,7 @@ static void ReadRemoteGhostTag(ITagFile *file, eObjPartition part)
             // ... create the ghost and read in its basics...
             // @TBD: this could/should probably be distributed through the
             // other systems, like ghostphy...
-            file->Read((char *) &tagData, sizeof(tagData));
+            file->Read(&tagData, sizeof(tagData));
             ObjID obj = ObjRemapOnLoad(tagData.obj);
             
             if (gGhostRemotes.Search(obj))
@@ -152,7 +152,7 @@ static void WriteRemoteGhostTag(ITagFile *file, eObjPartition part)
             tagData.weap_obj = pGR->weap.weaponObj;
             tagData.n_weap = pGR->weap.nWeapon;
             // ... write it out...
-            file->Write((char *) &tagData, sizeof(tagData));
+            file->Write(&tagData, sizeof(tagData));
             // ... write out the motion coordinator...
             if (!(pGR->cfg.flags & kGhostCfNoCret) &&
                 !(pGR->cfg.flags & kGhostCfNew))

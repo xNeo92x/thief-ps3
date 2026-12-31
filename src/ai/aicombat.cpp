@@ -156,7 +156,7 @@ IRelation * g_pAICurrentTargetLinks;
 BOOL AIInitCombatAbility(IAIManager *)
 {                                            // for now, since AIAttack is networked
    sRelationDesc     combatDesc     = { "AIAttack", kRelationNetProxyChangeable, 0, 0 };
-   sRelationDataDesc combatDataDesc = { "eAIPriority", sizeof(eAIPriority), kRelationDataAutoCreate };
+   sRelationDataDesc combatDataDesc = LINK_DATA_DESC_FLAGS(eAIPriority, kRelationDataAutoCreate);
    sRelationDesc     curTargDesc    = { "AITarget", 0, 0, 0 };
    sRelationDataDesc noDataDesc     = { "None", 0 };
 

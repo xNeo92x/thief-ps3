@@ -91,7 +91,7 @@ cPhysSphereModel::cPhysSphereModel(PhysReadWrite func) : cPhysModel(func)
    LGALLOC_PUSH_CREDIT();
    m_radius.SetSize(NumSubModels());
    LGALLOC_POP_CREDIT();
-   func((void *)&m_radius[0], sizeof(mxs_real), NumSubModels());
+   func(&m_radius[0], sizeof(mxs_real), NumSubModels());
 
    if ((NumSubModels() == 2) && (m_radius[1] == -1))
    {
@@ -120,7 +120,7 @@ void cPhysSphereModel::Write(PhysReadWrite func) const
    cPhysModel::Write(func);
 
    // Write sphere-specific data
-   func((void *)&m_radius[0], sizeof(mxs_real), NumSubModels());
+   func(&m_radius[0], sizeof(mxs_real), NumSubModels());
 }
 
 

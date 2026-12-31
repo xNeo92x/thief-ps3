@@ -13,6 +13,7 @@
 #include <appagg.h>
 #include <filespec.h>
 #include <resistr.h>
+#include <diskorder.h>
 #include <memall.h>
 #include <dbmem.h>   // must be last header! 
 
@@ -66,7 +67,10 @@ extern BOOL FetchUIRects(const char* name, cUIRectArray &array, const char* path
 
    array.SetSize(n);
    for (int i = 0; i < n ; i++)
+   {
       array[i] = r[i]; 
+      DiskOrder(&array[i]);
+   }
 
    pRes->Unlock(); 
    SafeRelease(pRes);

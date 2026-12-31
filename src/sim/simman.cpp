@@ -179,7 +179,7 @@ STDMETHODIMP cSimMan::DatabaseMsg(ulong msg, ITagFile* file)
             TagVersion v = sim_ver; 
             if (SUCCEEDED(file->OpenBlock(&sim_tag,&v)))
             {
-               file->Move((char*)&mLastMsg,sizeof(mLastMsg)); 
+               file->Move(&mLastMsg,sizeof(mLastMsg)); 
                file->CloseBlock(); 
             }
          }

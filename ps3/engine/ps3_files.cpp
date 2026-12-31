@@ -26,6 +26,7 @@ struct sEntry
 
 std::string s_root; // without a slash at the end
 std::string s_current;
+std::string s_install; // with forward slashes, without one at the end
 sEntry s_tree;
 ps3::cLock s_lock(false);
 
@@ -74,6 +75,9 @@ void Normalize(const char *path, std::string &result)
    result.clear();
    std::string text = path ? path : "";
    std::replace(text.begin(), text.end(), '\\', '/');
+   if (!s_install.empty() && !strncasecmp(text.c_str(), s_install.c_str(), s_install.size()) &&
+       (text.size() == s_install.size() || text[s_install.size()] == '/'))
+      text.replace(0, s_install.size(), s_root);
    if (text.empty() || text[0] != '/')
       text = s_current + "/" + text;
    size_t position = 0;
@@ -138,6 +142,15 @@ int Ps3FilesInit(const char *root)
    s_tree = sEntry();
    s_tree.directory = true;
    return Scan(s_root, s_tree, 0);
+}
+
+void Ps3FilesSetInstallPath(const char *path)
+{
+   sGuard guard;
+   s_install = path;
+   std::replace(s_install.begin(), s_install.end(), '\\', '/');
+   while (!s_install.empty() && s_install.back() == '/')
+      s_install.pop_back();
 }
 
 int Ps3FilesResolve(const char *path, char *result, size_t size)

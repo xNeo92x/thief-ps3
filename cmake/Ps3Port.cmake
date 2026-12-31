@@ -13,6 +13,12 @@ include_directories(BEFORE "${PROJECT_SOURCE_DIR}/ps3/include" "${PROJECT_SOURCE
 # The toolchain's <limits.h> leaves it out.
 add_compile_definitions(PATH_MAX=1024)
 
+# The engine's warnings and mono output go to the log and the console.
+option(PS3_MESSAGES "Print the engine's warnings" ON)
+if(PS3_MESSAGES)
+  add_compile_definitions(WARN_ON)
+endif()
+
 # ---- Third-party libraries -------------------------------------------------
 
 set(DARK_ENABLE_SQUIRREL OFF CACHE BOOL "Only fan missions need it" FORCE)

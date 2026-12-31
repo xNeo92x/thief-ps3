@@ -606,8 +606,8 @@ void cInventory::Save(ITagFile* file)
    HRESULT result = file->OpenBlock(&inv_tag,&v);
    if (SUCCEEDED(result))
    {
-      Verify(file->Write((char*)&mInHand,sizeof(mInHand)) == sizeof(mInHand));
-      Verify(file->Write((char*)&mCurSel,sizeof(mCurSel)) == sizeof(mCurSel));
+      Verify(file->Write(&mInHand,sizeof(mInHand)) == sizeof(mInHand));
+      Verify(file->Write(&mCurSel,sizeof(mCurSel)) == sizeof(mCurSel));
       file->CloseBlock();
    }
 
@@ -619,8 +619,8 @@ void cInventory::Load(ITagFile* file)
    HRESULT result = file->OpenBlock(&inv_tag,&v);
    if (SUCCEEDED(result))
    {
-      if (file->Read((char*)&mInHand,sizeof(mInHand)) != sizeof(mInHand) ||
-          file->Read((char*)&mCurSel,sizeof(mCurSel)) != sizeof(mCurSel))
+      if (file->Read(&mInHand,sizeof(mInHand)) != sizeof(mInHand) ||
+          file->Read(&mCurSel,sizeof(mCurSel)) != sizeof(mCurSel))
       {
          dbLoadReportFailure("inventory-reader",
                              "Player inventory block is truncated");

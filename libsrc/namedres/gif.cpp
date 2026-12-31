@@ -2,6 +2,7 @@
 
 #include <allocapi.h>
 #include <bitmap.h>
+#include <diskorder.h>
 
 #include <cstring>
 #include <cstdio>
@@ -277,8 +278,22 @@ bool DecodeImage(IStoreStream* pStream, int minimumCodeSize, uint8* pBits, const
 bool ReadHeader(IStoreStream* pStream, GifHeader* pHeader)
 {
 	pStream->SetPos(0);
-	return ReadExact(pStream, pHeader, sizeof(*pHeader)) &&
-		std::memcmp(pHeader->signature, "GIF", 3) == 0;
+	if (!ReadExact(pStream, pHeader, sizeof(*pHeader)))
+		return false;
+	pHeader->width = DiskValue16(pHeader->width);
+	pHeader->height = DiskValue16(pHeader->height);
+	return std::memcmp(pHeader->signature, "GIF", 3) == 0;
+}
+
+bool ReadImageBlock(IStoreStream* pStream, GifImageBlock* pImage)
+{
+	if (!ReadExact(pStream, pImage, sizeof(*pImage)))
+		return false;
+	pImage->left = DiskValue16(pImage->left);
+	pImage->top = DiskValue16(pImage->top);
+	pImage->width = DiskValue16(pImage->width);
+	pImage->height = DiskValue16(pImage->height);
+	return true;
 }
 
 int PaletteEntries(uint8 flags)
@@ -304,7 +319,7 @@ grs_bitmap* ResGifReadImage(IStoreStream* pStream, IResMemOverride* pResMem)
 		const auto marker = pStream->Getc();
 		if (marker == 0x2c)
 		{
-			if (!ReadExact(pStream, &image, sizeof(image)))
+			if (!ReadImageBlock(pStream, &image))
 				return nullptr;
 			break;
 		}
@@ -382,7 +397,7 @@ uint8* ResGifReadPalette(IStoreStream* pStream, IResMemOverride* pResMem)
 		const auto marker = pStream->Getc();
 		if (marker == 0x2c)
 		{
-			if (!ReadExact(pStream, &image, sizeof(image)))
+			if (!ReadImageBlock(pStream, &image))
 				return nullptr;
 			break;
 		}

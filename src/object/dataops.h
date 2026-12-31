@@ -10,6 +10,7 @@
 #define __DATAOPS_H
 
 #include <dataopst.h>
+#include <diskorder.h>
 
 ////////////////////////////////////////////////////////////
 // GENERAL DATA MANIPULATION WRAPPER INTERFACES (C++ only)
@@ -74,6 +75,17 @@ DECLARE_INTERFACE_(IDataOpsFile, IUnknown)
 
    STDMETHOD(Seek)(THIS_ eDataOpSeek seek, ulong where) PURE; 
    STDMETHOD_(ulong,Tell)(THIS) PURE; 
+
+   // The same for data with a type. The file is little-endian, these convert
+   // the values (see diskorder.h). With a void* the bytes are moved as they are.
+   template <class T> long Read(T* buf, int len)
+   {
+      return DiskRead(buf,len,[this](void* p, long n) { return Read(p,(int)n); });
+   }
+   template <class T> long Write(const T* buf, int len)
+   {
+      return DiskWrite(buf,len,[this](const void* p, long n) { return Write(p,(int)n); });
+   }
 }; 
 
 #undef INTERFACE  

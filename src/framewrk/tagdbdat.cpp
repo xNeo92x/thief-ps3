@@ -158,7 +158,7 @@ BOOL cBranch::LoadChecked(ITagFile *pFile, unsigned depth,
                           uint64_t *nodeBudget)
 {
    if (depth > 256 || !nodeBudget || *nodeBudget >= 262144 ||
-       ITagFile_Read(pFile,(char *)&m_Key,sizeof(m_Key)) != sizeof(m_Key))
+       pFile->Read(&m_Key,sizeof(m_Key)) != sizeof(m_Key))
       return FALSE;
    ++*nodeBudget;
    m_Child = new (std::nothrow) cTagDBDatabase();
@@ -168,7 +168,7 @@ BOOL cBranch::LoadChecked(ITagFile *pFile, unsigned depth,
 
 void cBranch::Save(ITagFile *pFile)
 {
-   ITagFile_Write(pFile, (char *) &m_Key, sizeof(m_Key));
+   pFile->Write(&m_Key, sizeof(m_Key));
    m_Child->Save(pFile);
 }
 
@@ -559,7 +559,7 @@ BOOL cTagDBDatabase::LoadChecked(ITagFile *pFile, unsigned depth,
 {
    int iSize = 0;
    if (!pFile || depth > 256 || !nodeBudget || *nodeBudget >= 262144 ||
-       ITagFile_Read(pFile,(char *)&iSize,sizeof(iSize)) != sizeof(iSize) ||
+       pFile->Read(&iSize,sizeof(iSize)) != sizeof(iSize) ||
        iSize < 0 || iSize > 262144)
       return FALSE;
 
@@ -570,10 +570,10 @@ BOOL cTagDBDatabase::LoadChecked(ITagFile *pFile, unsigned depth,
    m_Data.SetSize(iSize);
    sTagDBData *pData = m_Data.AsPointer();
    if (dataBytes &&
-       ITagFile_Read(pFile,(char *)pData,(int)dataBytes) != (long)dataBytes)
+       pFile->Read(pData,(int)dataBytes) != (long)dataBytes)
       return FALSE;
 
-   if (ITagFile_Read(pFile,(char *)&iSize,sizeof(iSize)) != sizeof(iSize) ||
+   if (pFile->Read(&iSize,sizeof(iSize)) != sizeof(iSize) ||
        iSize < 0 || iSize > 65536 ||
        (uint64_t)iSize > 262144 - *nodeBudget)
       return FALSE;
@@ -589,11 +589,11 @@ void cTagDBDatabase::Save(ITagFile *pFile)
 {
    int iSize = m_Data.Size();
    sTagDBData *pData = m_Data.AsPointer();
-   ITagFile_Write(pFile, (char *) &iSize, sizeof(iSize));
-   ITagFile_Write(pFile, (char *) pData, sizeof(sTagDBData) * iSize);
+   pFile->Write(&iSize, sizeof(iSize));
+   pFile->Write(pData, sizeof(sTagDBData) * iSize);
 
    iSize = m_Branch.Size();
-   ITagFile_Write(pFile, (char *) &iSize, sizeof(iSize));
+   pFile->Write(&iSize, sizeof(iSize));
    for (int i = 0; i < iSize; ++i)
       m_Branch[i].Save(pFile);
 }
@@ -639,10 +639,10 @@ void cTagDBDatabase::DumpRecursively(int iLevel)
       mprintf("Key: %d (%d - %d) [%d %d %d %d %d %d %d %d]\n",
               m_Branch[i].m_Key.m_KeyType,
               m_Branch[i].m_Key.m_KeyMin, m_Branch[i].m_Key.m_KeyMax,
-              m_Branch[i].m_Key.m_aEnum[0], m_Branch[i].m_Key.m_aEnum[1],
-              m_Branch[i].m_Key.m_aEnum[2], m_Branch[i].m_Key.m_aEnum[3],
-              m_Branch[i].m_Key.m_aEnum[4], m_Branch[i].m_Key.m_aEnum[5],
-              m_Branch[i].m_Key.m_aEnum[6], m_Branch[i].m_Key.m_aEnum[7]);
+              m_Branch[i].m_Key.Enum(0), m_Branch[i].m_Key.Enum(1),
+              m_Branch[i].m_Key.Enum(2), m_Branch[i].m_Key.Enum(3),
+              m_Branch[i].m_Key.Enum(4), m_Branch[i].m_Key.Enum(5),
+              m_Branch[i].m_Key.Enum(6), m_Branch[i].m_Key.Enum(7));
 
       m_Branch[i].m_Child->DumpRecursively(iLevel + 1);
    }

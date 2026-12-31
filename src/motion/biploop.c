@@ -73,12 +73,6 @@ typedef struct _StateRecord
 //////////////////////////////////////////////////
 // Tag File Stuff
 
-static ITagFile* tagfile = NULL;
-static void movefunc(void *buf, size_t elsize, size_t nelem)
-{
-   ITagFile_Move(tagfile,(char*)buf,(int)(elsize*nelem));
-}
-
 TagFileTag CreatureSystemTag = { "CRET_SYSTEM" };
 TagVersion CreatureSystemVersion = { 0, 1 };
 
@@ -87,7 +81,6 @@ static BOOL setup_tagfile(ITagFile* file, TagFileTag *tag,
 {
    HRESULT result;
    TagVersion found_version = *version;
-   tagfile = file;
 
    result = ITagFile_OpenBlock(file, tag, &found_version);
    return (result == S_OK
@@ -183,7 +176,7 @@ static void db_message(DispatchData * msg)
          {
             if (setup_tagfile(data.save, &CreatureSystemTag, 
                               &CreatureSystemVersion)) {
-               CreaturesWrite((fCreatureReadWrite)movefunc,NOTIFY_PARTITION(msg->subtype));
+               CreaturesWrite(data.save,NOTIFY_PARTITION(msg->subtype));
                cleanup_tagfile(data.save);
             }
          }
@@ -198,7 +191,7 @@ static void db_message(DispatchData * msg)
          {
             if (setup_tagfile(data.load, &CreatureSystemTag, 
                               &CreatureSystemVersion)) {
-               CreaturesRead((fCreatureReadWrite)movefunc,NOTIFY_PARTITION(msg->subtype));
+               CreaturesRead(data.load,NOTIFY_PARTITION(msg->subtype));
                cleanup_tagfile(data.load);
             }
          }

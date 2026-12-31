@@ -491,13 +491,13 @@ void ObjAnimLightRebindNewDarkSaveMappings(ITagFile* mission, ITagFile* save)
       ObjID obj;
       ulong length;
       sAnimLightProp source = {};
-      if (mission->Read((char*)&obj, sizeof(obj)) != sizeof(obj) ||
-          mission->Read((char*)&length, sizeof(length)) != sizeof(length) ||
+      if (mission->Read(&obj, sizeof(obj)) != sizeof(obj) ||
+          mission->Read(&length, sizeof(length)) != sizeof(length) ||
           length > mission->TellFromEnd())
          break;
 
       const ulong read = length < sizeof(source) ? length : sizeof(source);
-      if (mission->Read((char*)&source, read) != (long)read)
+      if (mission->Read(&source, read) != (long)read)
          break;
 
       sAnimLightProp* loaded;

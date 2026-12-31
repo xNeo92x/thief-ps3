@@ -80,7 +80,7 @@ class cAIRatingDataOps : public cSimpleDataOps
 public:
    STDMETHOD_(sDatum,New)() 
    { 
-      return (void *)(kAIRT_Avg); 
+      return PropertyValueToDatum((eAIRating)kAIRT_Avg); 
    }
 };
 

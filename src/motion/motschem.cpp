@@ -78,24 +78,24 @@ BOOL cMotionSchema::GetMotion(int offset, int *pMotID) const
 BOOL cMotionSchema::Save(ITagFile *pFile)
 {
    // write out name
-   ITagFile_Write(pFile,(char *)&m_ArchIndex,sizeof(m_ArchIndex));
+   pFile->Write(&m_ArchIndex,sizeof(m_ArchIndex));
 
    // write out schema index
-   ITagFile_Write(pFile,(char *)&m_SchemaID,sizeof(m_ArchIndex));
+   pFile->Write(&m_SchemaID,sizeof(m_ArchIndex));
 
    // write out flags
-   ITagFile_Write(pFile,(char *)&m_Flags,sizeof(m_Flags));
+   pFile->Write(&m_Flags,sizeof(m_Flags));
 
    // write out params
-   ITagFile_Write(pFile,(char *)&m_TimeModifier,sizeof(m_TimeModifier));
-   ITagFile_Write(pFile,(char *)&m_DistModifier,sizeof(m_DistModifier));
+   pFile->Write(&m_TimeModifier,sizeof(m_TimeModifier));
+   pFile->Write(&m_DistModifier,sizeof(m_DistModifier));
 
    // write out index list
    ulong size=m_MotIndexList.Size();
    int i;
-   ITagFile_Write(pFile,(char *)&size,sizeof(size));
+   pFile->Write(&size,sizeof(size));
    for(i = 0; i < (int)size; i++)
-      ITagFile_Write(pFile,(char *)&m_MotIndexList[i],sizeof(m_MotIndexList[i]));
+      pFile->Write(&m_MotIndexList[i],sizeof(m_MotIndexList[i]));
 
    return FALSE;
 }
@@ -103,26 +103,26 @@ BOOL cMotionSchema::Save(ITagFile *pFile)
 BOOL cMotionSchema::Load(ITagFile *pFile, cNameMap *pNameMap)
 {
    // read in name
-   ITagFile_Read(pFile,(char *)&m_ArchIndex,sizeof(m_ArchIndex));
+   pFile->Read(&m_ArchIndex,sizeof(m_ArchIndex));
 
    // read in schema index
-   ITagFile_Read(pFile,(char *)&m_SchemaID,sizeof(m_ArchIndex));
+   pFile->Read(&m_SchemaID,sizeof(m_ArchIndex));
 
    // read in flags
-   ITagFile_Read(pFile,(char *)&m_Flags,sizeof(m_Flags));
+   pFile->Read(&m_Flags,sizeof(m_Flags));
 
    // read in params
-   ITagFile_Read(pFile,(char *)&m_TimeModifier,sizeof(m_TimeModifier));
-   ITagFile_Read(pFile,(char *)&m_DistModifier,sizeof(m_DistModifier));
+   pFile->Read(&m_TimeModifier,sizeof(m_TimeModifier));
+   pFile->Read(&m_DistModifier,sizeof(m_DistModifier));
 
    // read in index list
    ulong size,index;
    int i;
-   ITagFile_Read(pFile,(char *)&size,sizeof(size));
+   pFile->Read(&size,sizeof(size));
    m_MotIndexList.SetSize(size);
    for(i = 0; i < (int)size; i++)
    {
-      ITagFile_Read(pFile,(char *)&index,sizeof(index));
+      pFile->Read(&index,sizeof(index));
       m_MotIndexList.SetItem((int *)&index,i);
    }
 

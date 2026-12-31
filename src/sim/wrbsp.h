@@ -53,7 +53,12 @@ typedef enum
 EXTERN wrBspNode *g_wrBspTree;
 EXTERN int g_wrBspTreeSize;
 
+#ifdef __cplusplus
+#include <tagfile.h>
+typedef cTagFileMover PortalReadWrite;
+#else
 typedef void (*PortalReadWrite) (void *buf, size_t elsize, size_t nelem);
+#endif
 
 ////////////////////////////////////////
 

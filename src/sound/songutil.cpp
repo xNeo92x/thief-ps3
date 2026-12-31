@@ -8,6 +8,7 @@
 #include <songutil.h>
 #include <song.h>
 #include <songplr.h>
+#include <songplri.h>
 #include <lgsound.h>
 #include <mprintf.h>
 #include <appagg.h>
@@ -271,7 +272,7 @@ SongUtilLoadMission(ITagFile *file)
    TagVersion found_version = SongMementoVersion;
    HRESULT result = ITagFile_OpenBlock( file, &SongMementoTag, &found_version );
    BOOL rv = FALSE;
-   void *pBlock;
+   char *pBlock;
    int blockSize;
 
    // Hack! ignore the minor version so both 1.1 & 1.0 will work
@@ -281,9 +282,10 @@ SongUtilLoadMission(ITagFile *file)
         && (found_version.minor == SongMementoVersion.minor) ) {
 
       blockSize = ITagFile_BlockSize( file, &SongMementoTag );
-      pBlock = Malloc( blockSize );
-      ITagFile_Read( file, (char *) pBlock, blockSize );
+      pBlock = (char *)Malloc( blockSize );
+      file->Read(pBlock, blockSize );
       ITagFile_CloseBlock(file);
+      DiskOrderBytes((sSongPlayerSaveState *)pBlock, blockSize, kDiskRead);
 
       if ( sgpSongPlayer && !sgDisabled ) {
          sgpSongPlayer->RestoreMemento( pBlock, blockSize );
@@ -310,7 +312,7 @@ SongUtilSaveMission(ITagFile *file)
    if ( mementoSize ) {
       result = ITagFile_OpenBlock(file, &SongMementoTag, &SongMementoVersion);
       if (result == S_OK) {
-         ITagFile_Write(file, (char *) pMemento, mementoSize );
+         file->Write((const sSongPlayerSaveState *)pMemento, mementoSize );
          ITagFile_CloseBlock(file);
       }
    }

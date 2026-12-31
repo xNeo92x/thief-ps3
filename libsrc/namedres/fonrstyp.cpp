@@ -2,12 +2,47 @@
 #include <resapi.h>
 #include <resbastm.h>
 #include <aggmemb.h>
+#include <diskorder.h>
+#include <fonts.h>
 
 #ifndef NO_DB_MEM
 // Must be last header
 #include <memall.h>
 #include <dbmem.h>
 #endif
+
+// A font is one block of data, used as it is in the file (see fonts.h).
+class cFontResource : public cResourceBase<IRes, &IID_IRes>
+{
+public:
+	cFontResource(IStore* pStore, const char* pName, IResType* pType)
+		: cResourceBase<IRes, &IID_IRes>{ pStore, pName, pType } {}
+
+	void* STDMETHODCALLTYPE LoadData(ulong* pSize, ulong* pTimestamp, IResMemOverride* pResMem) override
+	{
+		ulong size = 0;
+		auto* pData = cResourceBase<IRes, &IID_IRes>::LoadData(&size, pTimestamp, pResMem);
+		if (pSize)
+			*pSize = size;
+		if (pData)
+			FontFromDisk(static_cast<grs_font*>(pData), size);
+		return pData;
+	}
+
+private:
+	static void FontFromDisk(grs_font* pFont, ulong size)
+	{
+		const size_t header = offsetof(grs_font, off_tab);
+		if (size < header)
+			return;
+		DiskOrderBytes(pFont, header, kDiskRead);
+		// One offset per character and one behind the last.
+		const long offsets = static_cast<long>(pFont->max) - pFont->min + 2;
+		const long available = static_cast<long>((size - header) / sizeof(short));
+		if (offsets > 0)
+			DiskOrder16(pFont->off_tab, offsets < available ? offsets : available);
+	}
+};
 
 class cFontResourceType :
 	public cCTUnaggregated<IResType, &IID_IResType, kCTU_Default>
@@ -66,7 +101,7 @@ IRes* STDMETHODCALLTYPE cFontResourceType::CreateRes(IStore* pStore, const char*
 		return nullptr;
 	}
 
-	return new cResourceBase<IRes, &IID_IRes>(pStore, pName, this);
+	return new cFontResource(pStore, pName, this);
 }
 
 IResType* MakeFontResourceType()

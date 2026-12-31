@@ -41,11 +41,11 @@ BOOL sPersistent::Persistent(string & s)
    if (gm_fReading)
    {
       cStr tempStr;
-      fSuccess = (*gm_pfnIO)(gm_pContextIO, &len, sizeof(int)) == sizeof(int);
+      fSuccess = gm_pfnIO(gm_pContextIO, &len, sizeof(int)) == sizeof(int);
       if (len)
       {
          fSuccess = fSuccess
-            && (*gm_pfnIO)(gm_pContextIO, tempStr.GetBuffer(len), len) == len;
+            && gm_pfnIO(gm_pContextIO, tempStr.GetBuffer(len), len) == len;
          tempStr.ReleaseBuffer(len);
       }
       s = tempStr;
@@ -53,12 +53,12 @@ BOOL sPersistent::Persistent(string & s)
    else
    {
       len = static_cast<int>(strlen(s));
-      fSuccess = (*gm_pfnIO)(gm_pContextIO, &len, sizeof(int)) == sizeof(int);
+      fSuccess = gm_pfnIO(gm_pContextIO, &len, sizeof(int)) == sizeof(int);
       if (len)
       {
          fSuccess = fSuccess
-            && (*gm_pfnIO)(gm_pContextIO, 
-                           (void *)s.operator const char *(), len) == len;
+            && gm_pfnIO(gm_pContextIO, 
+                           const_cast<char *>(s.operator const char *()), len) == len;
       }
    }
 
@@ -74,11 +74,11 @@ BOOL sPersistent::Persistent(const char * & psz) // be aware that here, const is
 
    if (gm_fReading)
    {
-      fSuccess = (*gm_pfnIO)(gm_pContextIO, &len, sizeof(int)) == sizeof(int);
+      fSuccess = gm_pfnIO(gm_pContextIO, &len, sizeof(int)) == sizeof(int);
       psz = (char *) malloc(len + 1);
       if (len && fSuccess)
       {
-         fSuccess = (*gm_pfnIO)(gm_pContextIO, (void *)psz, len) == len;
+         fSuccess = gm_pfnIO(gm_pContextIO, (char *)psz, len) == len;
       }
       ((char *) psz)[len] = 0;
    }
@@ -88,11 +88,11 @@ BOOL sPersistent::Persistent(const char * & psz) // be aware that here, const is
          len = static_cast<int>(strlen(psz));
       else
          len = 0;
-      fSuccess = (*gm_pfnIO)(gm_pContextIO, &len, sizeof(int)) == sizeof(int);
+      fSuccess = gm_pfnIO(gm_pContextIO, &len, sizeof(int)) == sizeof(int);
       if (len)
       {
          fSuccess = fSuccess
-            && (*gm_pfnIO)(gm_pContextIO, (void *)psz, len) == len;
+            && gm_pfnIO(gm_pContextIO, (char *)psz, len) == len;
       }
    }
 
@@ -113,7 +113,7 @@ BOOL sPersistent::Persistent(cMultiParm & parm)
    BOOL fSuccess;
 
    fSuccess
-      = (*gm_pfnIO)(gm_pContextIO, &(parm.type), sizeof(int)) == sizeof(int);
+      = gm_pfnIO(gm_pContextIO, &(parm.type), sizeof(int)) == sizeof(int);
 
    if (fSuccess)
    {

@@ -79,7 +79,7 @@ public:
       sCreatureHandle *pCHandle = (sCreatureHandle *)dat.value;
 
       // write creature handle
-      file->Write((void *)&(pCHandle->type), sizeof(pCHandle->type));
+      file->Write(&(pCHandle->type), sizeof(pCHandle->type));
       return S_OK;
    }
 };

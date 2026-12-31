@@ -45,6 +45,13 @@ sFileVarDesc gRenderParamsDesc =
 
 static void pal_set(void);
 
+// RENDPARAMS 1.0 as Thief 1/Gold stores it
+struct sLegacyRenderParams
+{
+   char pal_res[16];
+   float ambient_light;
+};
+
 // The actual global variable
 class cRenderParams : public cFileVar<sMissionRenderParams,&gRenderParamsDesc> 
 {
@@ -82,16 +89,10 @@ protected:
       // value in RENDPARAMS 1.0.  Thief 2 kept the same block version while
       // expanding ambient light to RGB and appending the sunlight fields, so
       // the version alone cannot distinguish the two layouts.
-      struct sLegacyRenderParams
-      {
-         char pal_res[16];
-         float ambient_light;
-      };
-
       if (file->TellFromEnd() == sizeof(sLegacyRenderParams))
       {
          sLegacyRenderParams legacy;
-         if (file->Read((char*)&legacy,sizeof(legacy)) != sizeof(legacy))
+         if (file->Read(&legacy,sizeof(legacy)) != sizeof(legacy))
             return FALSE;
 
          Reset();
@@ -118,14 +119,10 @@ protected:
       if (dbFormatGetWriteProfile() == kDBWritePreserveSource &&
           sourceSize == 20)
       {
-         struct sLegacyRenderParams
-         {
-            char pal_res[16];
-            float ambient_light;
-         } legacy;
+         sLegacyRenderParams legacy;
          memcpy(legacy.pal_res,pal_res,sizeof(legacy.pal_res));
          legacy.ambient_light = ambient_light.x;
-         return file->Write((char*)&legacy,sizeof(legacy)) == sizeof(legacy);
+         return file->Write(&legacy,sizeof(legacy)) == sizeof(legacy);
       }
 
       const BOOL extended = dbFormatUsesNewDark() ||
@@ -149,8 +146,9 @@ protected:
                 sourceRawSize < outputSize ? sourceRawSize : outputSize);
       if (raw && rawSize)
          memcpy(output.data(),raw,rawSize < outputSize ? rawSize : outputSize);
-      memcpy(output.data(),(sMissionRenderParams*)this,
-             sizeof(sMissionRenderParams));
+      sMissionRenderParams params = *this;
+      DiskOrderBytes(&params,sizeof(params),kDiskWrite);
+      memcpy(output.data(),&params,sizeof(params));
 
       // Both observed NewDark layouts place eight ambient-zone RGB vectors
       // at byte 100.  A promoted retail mission inherits the global ambient;
@@ -164,6 +162,7 @@ protected:
             zones[zone * 3 + 1] = ambient_light.y;
             zones[zone * 3 + 2] = ambient_light.z;
          }
+         DiskOrder32(zones,8 * 3);
       }
       return file->Write(output.data(),(int)output.size()) ==
              (int)output.size();

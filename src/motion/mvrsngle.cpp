@@ -60,8 +60,8 @@ public:
 ////////
    virtual void Execute();
    virtual void Save(ITagFile *pTagFile) { 
-      ITagFile_Move(pTagFile,(char *)&m_AppData,sizeof(m_AppData));
-      ITagFile_Move(pTagFile,(char *)((sSingleData*)this),sizeof(*((sSingleData*)this)));
+      pTagFile->Move(&m_AppData,sizeof(m_AppData));
+      pTagFile->Move(((sSingleData*)this),sizeof(*((sSingleData*)this)));
    }
 
 ////////
@@ -244,8 +244,8 @@ cSingleManeuver::cSingleManeuver(IMotor *pMotor, cMotionCoordinator *pCoord, con
 cSingleManeuver::cSingleManeuver(IMotor *pMotor, cMotionCoordinator *pCoord, ITagFile *pTagFile,BOOL *success)
 {
    *success=TRUE;
-   ITagFile_Move(pTagFile,(char *)&m_AppData,sizeof(m_AppData));
-   ITagFile_Move(pTagFile,(char *)((sSingleData*)this),sizeof(*((sSingleData*)this)));
+   pTagFile->Move(&m_AppData,sizeof(m_AppData));
+   pTagFile->Move(((sSingleData*)this),sizeof(*((sSingleData*)this)));
    m_pMotor=pMotor;
    m_pCoord=pCoord;
    Assert_(m_pMotor);

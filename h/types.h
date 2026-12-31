@@ -19,6 +19,13 @@
 #include <limits.h>
 #include <stdint.h>
 
+/* Set on machines like the PS3; the data files are little-endian (diskorder.h). */
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define DARK_BIG_ENDIAN 1
+#endif
+#endif
+
 /*
  * glibc exposes a legacy LP64 "ulong" typedef from <sys/types.h> whenever
  * GNU APIs are enabled.  Dark's ulong is intentionally a persisted 32-bit

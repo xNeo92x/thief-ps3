@@ -209,9 +209,9 @@ void ScriptSoundSave(ITagFile *file)
    if (result!=S_OK)
       return;
    int cnt=g_ActiveSounds.Size();
-   file->Write((char *)&cnt,sizeof(int));
+   file->Write(&cnt,sizeof(int));
    for (int i = 0; i < g_ActiveSounds.Size(); ++i)
-      if (file->Write((char *)g_ActiveSounds[i],sizeof(cSoundRecord))!=sizeof(cSoundRecord))
+      if (file->Write(g_ActiveSounds[i],sizeof(cSoundRecord))!=sizeof(cSoundRecord))
       {
          failed=TRUE;
          Warning(("ActiveSounds failed to write\n"));
@@ -299,11 +299,11 @@ void ScriptSoundLoad(ITagFile *file)
    
    if (result==S_OK)
    {
-      if (file->Read((char *)&cnt,sizeof(int))==sizeof(int))
+      if (file->Read(&cnt,sizeof(int))==sizeof(int))
          for (int i = 0; i < cnt; ++i)
          {
             cSoundRecord *tmpSoundRec = new cSoundRecord();
-            if (file->Read((char *)tmpSoundRec,sizeof(cSoundRecord))!=sizeof(cSoundRecord))
+            if (file->Read(tmpSoundRec,sizeof(cSoundRecord))!=sizeof(cSoundRecord))
             {
                failed=TRUE;
                Warning(("ActiveSounds failed to read\n"));

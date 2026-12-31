@@ -226,7 +226,7 @@ BOOL cMotionDatabase::Load(ITagFile *pFile)
       return FALSE;
 
    // Each actor database contains at least a count word.
-   if (ITagFile_Read(pFile, (char *)&num, sizeof(num)) != sizeof(num) ||
+   if (pFile->Read(&num, sizeof(num)) != sizeof(num) ||
        num > 65536 || num > pFile->TellFromEnd() / sizeof(uint))
    {
       dbLoadReportFailure("motion-reader", "Motion actor count is invalid");
@@ -241,7 +241,7 @@ BOOL cMotionDatabase::Load(ITagFile *pFile)
    m_pDatabase->SwizzleRequiredFlags(&m_Remap);
 
    // load schemas
-   if (ITagFile_Read(pFile, (char *)&num, sizeof(num)) != sizeof(num) ||
+   if (pFile->Read(&num, sizeof(num)) != sizeof(num) ||
        num > 1048576 || num > pFile->TellFromEnd())
    {
       dbLoadReportFailure("motion-reader", "Motion schema count is invalid");
@@ -268,7 +268,7 @@ BOOL cMotionDatabase::Save(ITagFile *pFile)
 
    // Save tag database
    num=m_nActors;
-   ITagFile_Write(pFile, (char *)&num, sizeof(num));
+   pFile->Write(&num, sizeof(num));
    g_pSwizzleDatabase = this;
    m_pDatabase->Swizzle(GlobalToLocal);
    m_pDatabase->Save(pFile);
@@ -276,7 +276,7 @@ BOOL cMotionDatabase::Save(ITagFile *pFile)
 
    // Save schemas
    num=m_SchemaSet.Size();
-   ITagFile_Write(pFile, (char *)&num, sizeof(num));
+   pFile->Write(&num, sizeof(num));
    for(i = 0; i < (int)num; i++)
    {
       m_SchemaSet[i].Save(pFile);      

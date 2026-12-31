@@ -48,7 +48,7 @@ void AIInitSuspiciousLinks()
 
   sRelationDesc     suspiciouslinkDesc = { "AISuspiciousLink", 0, 0, 0};
 
-  sRelationDataDesc suspiciouslinkDataDesc = { "sAISuspiciousLink", sizeof(sAISuspiciousLink), kRelationDataAutoCreate };
+  sRelationDataDesc suspiciouslinkDataDesc = LINK_DATA_DESC_FLAGS(sAISuspiciousLink, kRelationDataAutoCreate);
   
   g_pAISuspiciousLinks = CreateStandardRelation(&suspiciouslinkDesc, &suspiciouslinkDataDesc, (kQCaseSetSourceKnown|kQCaseSetBothKnown));
 }

@@ -339,13 +339,13 @@ void cMotionCoordinator::Load(ITagFile *pTagFile)
    AssertMsg(!m_pCurrentManeuver&&!m_pNextManeuver,"loading game over busy motion coordinator!");
 
    // read inter-maneuver state
-   ITagFile_Move(pTagFile,(char *)&m_MotorState,sizeof(m_MotorState));
+   pTagFile->Move(&m_MotorState,sizeof(m_MotorState));
    // @TODO: swizzle schema id
 
    // read controller id for currently executing maneuver.
    // if -1, then not doing maneuver currently
    int cid;
-   ITagFile_Move(pTagFile,(char *)&cid,sizeof(cid));
+   pTagFile->Move(&cid,sizeof(cid));
    if(cid>=0)
    {
       IManeuver *pCurMan=g_ManeuverFactoryList[cid]->LoadManeuver(m_pMotor,this,pTagFile);
@@ -358,18 +358,18 @@ void cMotionCoordinator::Load(ITagFile *pTagFile)
 void cMotionCoordinator::Save(ITagFile *pTagFile)
 {
    // write out inter-maneuver state
-   ITagFile_Move(pTagFile,(char *)&m_MotorState,sizeof(m_MotorState));
+   pTagFile->Move(&m_MotorState,sizeof(m_MotorState));
 
    // write out controllers for maneuvers
    int cid=-1;
    if(m_pCurrentManeuver)
    {
       cid=m_pCurrentManeuver->GetAppData();      
-      ITagFile_Move(pTagFile,(char *)&cid,sizeof(cid));
+      pTagFile->Move(&cid,sizeof(cid));
       m_pCurrentManeuver->Save(pTagFile);
    } else
    {
-      ITagFile_Move(pTagFile,(char *)&cid,sizeof(cid));
+      pTagFile->Move(&cid,sizeof(cid));
    }
 }
 

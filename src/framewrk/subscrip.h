@@ -16,7 +16,12 @@
 
 #include <objtype.h>
 
+#ifdef __cplusplus
+#include <tagfile.h>
+typedef cTagFileMover ReadWriteFunc;
+#else
 typedef void (*ReadWriteFunc) (void *buf, size_t elsize, size_t nelem);
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -333,9 +333,9 @@ static void ESndLoad(ITagFile *pFile)
     && found_version.major == g_TagVersion.major
     && found_version.minor == g_TagVersion.minor) {
       int temp;
-      ITagFile_Read(pFile, (char *) &temp, sizeof(temp));
+      pFile->Read(&temp, sizeof(temp));
       g_LocalTagRequired.SetSize(temp);
-      ITagFile_Read(pFile, (char *) g_LocalTagRequired.AsPointer(), temp);
+      pFile->Read(g_LocalTagRequired.AsPointer(), temp);
 
       g_pDatabase->Load(pFile);
       ITagFile_CloseBlock(pFile);
@@ -349,9 +349,8 @@ static void ESndSave(ITagFile *pFile)
 
    if (result == S_OK) {
       int temp = g_LocalTagRequired.Size();
-      ITagFile_Write(pFile, (const char *) &temp, sizeof(temp));
-      ITagFile_Write(pFile,
-                     (const char *) g_LocalTagRequired.AsPointer(), temp);
+      pFile->Write(&temp, sizeof(temp));
+      pFile->Write(g_LocalTagRequired.AsPointer(), temp);
 
       g_pDatabase->Save(pFile);
       ITagFile_CloseBlock(pFile);

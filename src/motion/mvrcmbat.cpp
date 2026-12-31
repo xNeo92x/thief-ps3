@@ -253,8 +253,8 @@ cCombatManeuver::cCombatManeuver(IMotor *pMotor, cMotionCoordinator *pCoord, con
 cCombatManeuver::cCombatManeuver(IMotor *pMotor, cMotionCoordinator *pCoord, ITagFile *pTagFile,BOOL *success)
 {
    *success=TRUE;
-   ITagFile_Move(pTagFile,(char *)&m_AppData,sizeof(m_AppData));
-   ITagFile_Move(pTagFile,(char *)((sCombatData *)this),sizeof(*((sCombatData*)this)));
+   pTagFile->Move(&m_AppData,sizeof(m_AppData));
+   pTagFile->Move(((sCombatData *)this),sizeof(*((sCombatData*)this)));
    m_pMotor=pMotor;
    m_pCoord=pCoord;
    Assert_(m_pMotor);
@@ -284,8 +284,8 @@ cCombatManeuver::cCombatManeuver(IMotor *pMotor, cMotionCoordinator *pCoord, ITa
 void cCombatManeuver::Save(ITagFile *pTagFile)
 {
    // write app_data from cmaneuver
-   ITagFile_Move(pTagFile,(char *)&m_AppData,sizeof(m_AppData));
-   ITagFile_Move(pTagFile,(char *)((sCombatData*)this),sizeof(*((sCombatData*)this)));
+   pTagFile->Move(&m_AppData,sizeof(m_AppData));
+   pTagFile->Move(((sCombatData*)this),sizeof(*((sCombatData*)this)));
 }
 
 cCombatManeuver::~cCombatManeuver()

@@ -11,6 +11,7 @@
 
 #include <stimtype.h>
 #include <senstype.h>
+#include <diskorder.h>
 
 ////////////////////////////////////////////////////////////
 // ACT/REACT REACTION BASE TYPES
@@ -35,9 +36,10 @@ struct sReactionEvent
 struct sReactionTypeDesc 
 {
    char name[32]; 
+   tDiskOrderFunc disk_order;  // byte order of the parameter in files
 };
 
-#define REACTION_PARAM_TYPE(x) { #x }
+#define REACTION_PARAM_TYPE(x) { #x, &ReactionParamDiskOrder<x> }
 #define NO_REACTION_PARAM { "None" }
 
 struct sReactionDesc 
@@ -107,6 +109,12 @@ struct sReactionParam
    ObjID obj[kReactNumObjs];
    sReactParamData data;
 };
+
+// Converts the data bytes of a parameter, which hold a TYPE
+template <class TYPE> void ReactionParamDiskOrder(void* data, size_t bytes, int direction)
+{
+   DiskOrderBytes((TYPE*)data,sizeof(TYPE) < bytes ? sizeof(TYPE) : bytes,direction);
+}
 
 
 #endif // __REACBASE_H

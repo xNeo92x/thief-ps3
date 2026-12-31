@@ -44,7 +44,12 @@ typedef cDynArray<tAIPathCellID> cAICellList;
 
 ////////////////////////////////////////////////////////////////////////////////
 
+#ifdef __cplusplus
+#include <tagfile.h>
+typedef cTagFileMover AIRoomDBReadWrite;
+#else
 typedef void (*AIRoomDBReadWrite) (void *buf, size_t elsize, size_t nelem);
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 

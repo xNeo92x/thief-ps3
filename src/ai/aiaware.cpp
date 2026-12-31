@@ -75,7 +75,7 @@ void AIInitAwareness()
    
    sRelationDesc     awarenessDesc  = { "AIAwareness", kRelationNetworkLocalOnly, 0, 0 };
    
-   sRelationDataDesc awareDataDesc     = { "sAIAwareness", sizeof(sAIAwareness), kRelationDataAutoCreate };
+   sRelationDataDesc awareDataDesc     = LINK_DATA_DESC_FLAGS(sAIAwareness, kRelationDataAutoCreate);
 
    g_pAIAwarenessLinks = CreateStandardRelation(&awarenessDesc, &awareDataDesc, (kQCaseSetSourceKnown|kQCaseSetDestKnown|kQCaseSetBothKnown));
 }

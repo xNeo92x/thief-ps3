@@ -51,7 +51,7 @@ static sStructDesc _g_AIFollowLinkStructDesc = StructDescBuild(sAIFollowLink, kS
 BOOL AIInitFollowAbility(IAIManager *)
 {
    sRelationDesc     FollowLinkDesc     = { "AIFollowObj", kRelationNetworkLocalOnly, 0, 0 };
-   sRelationDataDesc FollowLinkDataDesc = { "sAIFollowLink", sizeof(sAIFollowLink), kRelationDataAutoCreate };
+   sRelationDataDesc FollowLinkDataDesc = LINK_DATA_DESC_FLAGS(sAIFollowLink, kRelationDataAutoCreate);
 
    StructDescRegister(&_g_AIFollowLinkStructDesc);
 

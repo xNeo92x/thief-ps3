@@ -162,8 +162,8 @@ static uint store_read_version(IPropertyStore* store)
    return version;
 }
 
-#define WRITE(obj)  Write((char*)&obj,sizeof(obj))
-#define READ(obj)   Read((char*)&obj,sizeof(obj))
+#define WRITE(obj)  Write(&obj,sizeof(obj))
+#define READ(obj)   Read(&obj,sizeof(obj))
 
 //----------------------------------------
 // Write function 

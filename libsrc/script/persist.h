@@ -20,10 +20,14 @@
 #pragma once
 
 
+#include <diskorder.h>
+
 #define kPersistNameMax 31
 
 
-typedef int (*tPersistIOFunc)(void * pContext, void * p, size_t size);
+// Called like int (void * pContext, void * p, size_t size); converts typed
+// data to and from the byte order of the savegame.
+typedef cDiskContextMover tPersistIOFunc;
 
 
 struct sPersistent
@@ -35,7 +39,6 @@ struct sPersistent
 
    BOOL Persistent(string &);
    BOOL Persistent(const char *&);
-   BOOL Persistent(void *, size_t);
    BOOL Persistent(const char *, size_t);
    BOOL Persistent(real &);
    BOOL Persistent(integer &);
@@ -67,51 +70,44 @@ inline BOOL sPersistent::ReadWrite(tPersistIOFunc pfnIO,
 
 ///////////////////////////////////////
 
-inline BOOL sPersistent::Persistent(void * p, size_t size)
-{
-   return (*gm_pfnIO)(gm_pContextIO, p, size) == size;
-}
-
-///////////////////////////////////////
-
 inline BOOL sPersistent::Persistent(const char * p, size_t size)
 {
-   return Persistent((void *)p, size);
+   return gm_pfnIO(gm_pContextIO, const_cast<char *>(p), size) == size;
 }
 
 ///////////////////////////////////////
 
 inline BOOL sPersistent::Persistent(real & r)
 {
-   return (*gm_pfnIO)(gm_pContextIO, &r, sizeof(real)) == sizeof(real);
+   return gm_pfnIO(gm_pContextIO, &r, sizeof(real)) == sizeof(real);
 }
 
 ///////////////////////////////////////
 
 inline BOOL sPersistent::Persistent(integer & i)
 {
-   return (*gm_pfnIO)(gm_pContextIO, &i, sizeof(integer)) == sizeof(integer);
+   return gm_pfnIO(gm_pContextIO, &i, sizeof(integer)) == sizeof(integer);
 }
 
 ///////////////////////////////////////
 
 inline BOOL sPersistent::Persistent(vector & v)
 {
-   return (*gm_pfnIO)(gm_pContextIO, &v, sizeof(vector)) == sizeof(vector);
+   return gm_pfnIO(gm_pContextIO, &v, sizeof(vector)) == sizeof(vector);
 }
 
 ///////////////////////////////////////
 
 inline BOOL sPersistent::Persistent(boolean & b)
 {
-   return (*gm_pfnIO)(gm_pContextIO, &b, sizeof(boolean)) == sizeof(boolean);
+   return gm_pfnIO(gm_pContextIO, &b, sizeof(boolean)) == sizeof(boolean);
 }
 
 ///////////////////////////////////////
 
 inline BOOL sPersistent::Persistent(ulong & i)
 {
-   return (*gm_pfnIO)(gm_pContextIO, &i, sizeof(ulong)) == sizeof(ulong);
+   return gm_pfnIO(gm_pContextIO, &i, sizeof(ulong)) == sizeof(ulong);
 }
 
 

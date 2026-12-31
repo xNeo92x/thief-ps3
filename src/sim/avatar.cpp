@@ -34,8 +34,8 @@ cAvatar::cAvatar(ObjID player,
 
 cAvatar::cAvatar(ITagFile *file)
 {
-   file->Read((char *) &m_playerNum, sizeof(m_playerNum));
-   file->Read((char *) &m_player, sizeof(m_player));
+   file->Read(&m_playerNum, sizeof(m_playerNum));
+   file->Read(&m_player, sizeof(m_player));
 
    // Make sure we cope with any remappings...
    m_player = ObjRemapOnLoad(m_player);
@@ -45,8 +45,8 @@ cAvatar::cAvatar(ITagFile *file)
 // when trying to write sensitive data to disk
 STDMETHODIMP_(void) cAvatar::WriteTagInfo(ITagFile *file)
 {
-   file->Write((char *) &m_playerNum, sizeof(m_playerNum));
-   file->Write((char *) &m_player, sizeof(m_player));
+   file->Write(&m_playerNum, sizeof(m_playerNum));
+   file->Write(&m_player, sizeof(m_player));
 }
 
 STDMETHODIMP_(ulong) cAvatar::PlayerNum()

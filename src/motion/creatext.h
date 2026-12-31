@@ -19,10 +19,12 @@
 #include <crettype.h>
 
 
-// XXX can get rid of this if go through property system
-typedef void (*fCreatureReadWrite) (void *buf, size_t elsize, size_t nelem);
+#include <tagfile.h>
 
 #ifdef __cplusplus
+// XXX can get rid of this if go through property system
+typedef cTagFileMover fCreatureReadWrite;
+
 EXTERN void CreaturesInit(int nCreatureTypes, const sCreatureDesc **ppCreatureDescs, const char **pCreatureTypeNames, const cCreatureFactory **ppCreatureFactories);
 
 EXTERN cCreature *CreatureCreate(int type, const ObjID objID);
@@ -31,8 +33,8 @@ EXTERN cCreature *CreatureCreate(int type, const ObjID objID);
 EXTERN void CreaturesClose();
 EXTERN void CreaturesUpdate(const ulong timeDelta);
 
-EXTERN void CreaturesRead(fCreatureReadWrite func, eObjPartition partition);
-EXTERN void CreaturesWrite(fCreatureReadWrite func, eObjPartition partition);
+EXTERN void CreaturesRead(ITagFile *file, eObjPartition partition);
+EXTERN void CreaturesWrite(ITagFile *file, eObjPartition partition);
 
 EXTERN BOOL CreatureExists(const ObjID objID);
 // returns FALSE if creature does not exist

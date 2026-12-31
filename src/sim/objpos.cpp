@@ -550,7 +550,7 @@ STDMETHODIMP_(void) cPosProp::Notify(ePropertyNotifyMsg msg, PropNotifyData raw)
 // Parse the old EOS tag and read in object positions 
 //
 
-#define READ(f,v) if (f->Read((char*)&(v),sizeof(v)) != sizeof(v)) { \
+#define READ(f,v) if (f->Read(&(v),sizeof(v)) != sizeof(v)) { \
    dbLoadReportFailure("position-reader","Legacy object-position block is truncated"); \
    goto err; \
 }

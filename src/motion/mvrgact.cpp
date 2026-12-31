@@ -68,8 +68,8 @@ public:
 ////////
    virtual void Execute();
    virtual void Save(ITagFile *pTagFile) { 
-      ITagFile_Move(pTagFile,(char *)&m_AppData,sizeof(m_AppData));
-      ITagFile_Move(pTagFile,(char *)((sGroundActionData*)this),sizeof(*((sGroundActionData*)this)));
+      pTagFile->Move(&m_AppData,sizeof(m_AppData));
+      pTagFile->Move(((sGroundActionData*)this),sizeof(*((sGroundActionData*)this)));
    }
 
 ////////
@@ -268,8 +268,8 @@ cGroundActionManeuver::cGroundActionManeuver(IMotor *pMotor, cMotionCoordinator 
 cGroundActionManeuver::cGroundActionManeuver(IMotor *pMotor, cMotionCoordinator *pCoord, ITagFile *pTagFile,BOOL *success)
 {
    *success=TRUE;
-   ITagFile_Move(pTagFile,(char *)&m_AppData,sizeof(m_AppData));
-   ITagFile_Move(pTagFile,(char *)((sGroundActionData*)this),sizeof(*((sGroundActionData*)this)));
+   pTagFile->Move(&m_AppData,sizeof(m_AppData));
+   pTagFile->Move(((sGroundActionData*)this),sizeof(*((sGroundActionData*)this)));
    m_pMotor=pMotor;
    m_pCoord=pCoord;
    Assert_(m_pMotor);

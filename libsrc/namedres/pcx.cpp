@@ -1,4 +1,5 @@
 #include <pcx.h>
+#include <diskorder.h>
 #include <allocapi.h>
 #include <bitmap.h>
 #include <lgassert.h>
@@ -44,6 +45,7 @@ bool PcxReadHeader(IStoreStream* pStream, PCXHEAD* phead)
 {
 	pStream->SetPos(0);
 	pStream->Read(sizeof(PCXHEAD), reinterpret_cast<char*>(phead));
+	DiskOrder(phead);
 
 	if (phead->version != 5)
 	{

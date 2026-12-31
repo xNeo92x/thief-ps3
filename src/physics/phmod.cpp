@@ -91,6 +91,7 @@ void ReadPointerPrefixedPhysRecord(PhysReadWrite func, T* value, size_t diskSize
    unsigned char diskRecord[sizeof(T)];
    Assert_(diskSize <= sizeof(diskRecord));
    func(diskRecord, diskSize, 1);
+   DiskOrder32(diskRecord, diskSize / sizeof(uint32)); // nothing but 32-bit fields
    memset(value, 0, sizeof(*value));
    memcpy(reinterpret_cast<unsigned char*>(value) + sizeof(void*),
           diskRecord + kDiskPointerSize,
@@ -105,6 +106,7 @@ void WritePointerPrefixedPhysRecord(PhysReadWrite func, const T* value, size_t d
    memcpy(diskRecord + kDiskPointerSize,
           reinterpret_cast<const unsigned char*>(value) + sizeof(void*),
           diskSize - kDiskPointerSize);
+   DiskOrder32(diskRecord, diskSize / sizeof(uint32));
    func(diskRecord, diskSize, 1);
 }
 
@@ -133,9 +135,9 @@ void ReadPhysPos(PhysReadWrite func, cPhysPos* value)
 
 void WritePhysPos(PhysReadWrite func, const cPhysPos* value)
 {
-   func((void*)&value->m_position, sizeof(Position), 1);
-   func((void*)&value->m_endposition, sizeof(Position), 1);
-   func((void*)&value->m_targetposition, sizeof(Position), 1);
+   func(&value->m_position, sizeof(Position), 1);
+   func(&value->m_endposition, sizeof(Position), 1);
+   func(&value->m_targetposition, sizeof(Position), 1);
    unsigned char padding[kPhysPosPointerOffset - kPhysPosPayloadSize] = {};
    func(padding, sizeof(padding), 1);
    uint32 ignoredModelPointer = 0;
@@ -389,10 +391,10 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
 
    AutoAppIPtr_(ObjectSystem,pObjSys);
 
-   func((void *)&m_objID, sizeof(ObjID), 1);
+   func(&m_objID, sizeof(ObjID), 1);
    m_objID = pObjSys->RemapOnLoad(m_objID);
-   func((void *)&m_nSubModels, sizeof(int), 1);
-   func((void *)&m_flags, sizeof(unsigned), 1);
+   func(&m_nSubModels, sizeof(int), 1);
+   func(&m_flags, sizeof(unsigned), 1);
 
    if (m_nSubModels < 0 || m_nSubModels > 256)
       Error(1, "Invalid physics submodel count %d for object %d\n",
@@ -413,17 +415,17 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
       m_flags |= kPMF_AICollides;
 
    if (g_PhysVersion >= 6)
-      func((void *)&m_gravity, sizeof(mxs_real), 1);
+      func(&m_gravity, sizeof(mxs_real), 1);
    else
       m_gravity = 1.0;
 
    m_pType = new ePhysModelType[m_nSubModels];
-   func((void *)m_pType, sizeof(ePhysModelType), m_nSubModels);
+   func(m_pType, sizeof(ePhysModelType), m_nSubModels);
 
-   func((void *)&m_base_friction, sizeof(mxs_real), 1);
+   func(&m_base_friction, sizeof(mxs_real), 1);
 
    if (g_PhysVersion >= 8)
-      func((void *)&m_medium, sizeof(int), 1);
+      func(&m_medium, sizeof(int), 1);
    else
       m_medium = 1;
 
@@ -437,8 +439,8 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
    {
       for (i=0; i<m_nSubModels; i++)
       {
-         func((void *)&m_springInfo[i].tension, sizeof(mxs_real), 1);
-         func((void *)&m_springInfo[i].damping, sizeof(mxs_real), 1);
+         func(&m_springInfo[i].tension, sizeof(mxs_real), 1);
+         func(&m_springInfo[i].damping, sizeof(mxs_real), 1);
       }
    }
    else
@@ -451,19 +453,19 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
    }
 
    if (g_PhysVersion >= 13)
-      func((void *)&m_pointVsTerrain, sizeof(BOOL), 1);
+      func(&m_pointVsTerrain, sizeof(BOOL), 1);
    else
       m_pointVsTerrain = FALSE;
 
    if (g_PhysVersion >= 22)
-      func((void *)&m_passThruDT, sizeof(BOOL), 1);
+      func(&m_passThruDT, sizeof(BOOL), 1);
    else
       m_passThruDT = 0;
 
    if (g_PhysVersion >= 14)
    {
-      func((void *)&m_nAttachments, sizeof(int), 1);
-      func((void *)&m_isAttached, sizeof(BOOL), 1);
+      func(&m_nAttachments, sizeof(int), 1);
+      func(&m_isAttached, sizeof(BOOL), 1);
    }
    else
    {
@@ -473,8 +475,8 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
 
    if (g_PhysVersion >= 15)
    {
-      func((void *)&m_rotAxes, sizeof(ePhysAxes), 1);
-      func((void *)&m_restAxes, sizeof(ePhysAxes), 1);
+      func(&m_rotAxes, sizeof(ePhysAxes), 1);
+      func(&m_restAxes, sizeof(ePhysAxes), 1);
    }
    else
    {
@@ -484,14 +486,14 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
    m_atRest = FALSE;
 
    if (g_PhysVersion >= 18)
-      func((void *)&m_climbingObj, sizeof(ObjID), 1);
+      func(&m_climbingObj, sizeof(ObjID), 1);
    else
       m_climbingObj = OBJ_NULL;
 
    if (g_PhysVersion >= 21)
    {
-      func((void *)&m_ropeSegment, sizeof(int), 1);
-      func((void *)&m_ropePct, sizeof(mxs_real), 1);
+      func(&m_ropeSegment, sizeof(int), 1);
+      func(&m_ropePct, sizeof(mxs_real), 1);
    }
    else
    {
@@ -501,8 +503,8 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
 
    if (g_PhysVersion >= 19)
    {
-      func((void *)&m_mantlingState, sizeof(int), 1);
-      func((void *)&m_mantlingTargVec, sizeof(mxs_vector), 1);
+      func(&m_mantlingState, sizeof(int), 1);
+      func(&m_mantlingTargVec, sizeof(mxs_vector), 1);
    }
    else
    {
@@ -511,12 +513,12 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
    }
 
    if (g_PhysVersion >= 31)
-      func((void *)&m_referenceFrameObj, sizeof(ObjID), 1);
+      func(&m_referenceFrameObj, sizeof(ObjID), 1);
    else
       m_referenceFrameObj = OBJ_NULL;
 
    if (g_PhysVersion >= 25)
-      func((void *)&m_lastSquishTime, sizeof(m_lastSquishTime), 1);
+      func(&m_lastSquishTime, sizeof(m_lastSquishTime), 1);
    else
    m_lastSquishTime = -1;
 
@@ -558,7 +560,7 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
    m_pos.m_pModel = this;
 
    // Read center-of-gravity
-   func((void *)&m_cog, sizeof(mxs_vector), 1);
+   func(&m_cog, sizeof(mxs_vector), 1);
 
    // Read submodel offsets
    LGALLOC_PUSH_CREDIT();
@@ -567,7 +569,7 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
    if (g_PhysVersion >= 10)
    {
       for (i=0; i<m_nSubModels; i++)
-         func((void *)&m_Offset[i], sizeof(mxs_vector), 1);
+         func(&m_Offset[i], sizeof(mxs_vector), 1);
    }
    else
    {
@@ -580,14 +582,14 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
    {
       int state;
 
-      func((void *)&state, sizeof(int), 1);
+      func(&state, sizeof(int), 1);
 
       if ((state == kPPS_Activating) ||
           (state == kPPS_Deactivating))
       {
          mxs_vector limit;
 
-         func((void *)&limit, sizeof(mxs_vector), 1);
+         func(&limit, sizeof(mxs_vector), 1);
 
          ClearTransLimits();
          AddTransLimit(limit, PressurePlateCallback);
@@ -796,42 +798,42 @@ void cPhysModel::Write(PhysReadWrite func) const
    int flag;
 
    // Write General info
-   func((void *)&m_objID, sizeof(ObjID), 1);
-   func((void *)&m_nSubModels, sizeof(int), 1);
-   func((void *)&m_flags, sizeof(unsigned), 1);
+   func(&m_objID, sizeof(ObjID), 1);
+   func(&m_nSubModels, sizeof(int), 1);
+   func(&m_flags, sizeof(unsigned), 1);
 
-   func((void *)&m_gravity, sizeof(mxs_real), 1);
+   func(&m_gravity, sizeof(mxs_real), 1);
 
-   func((void *)m_pType, sizeof(ePhysModelType), m_nSubModels);
+   func(m_pType, sizeof(ePhysModelType), m_nSubModels);
 
-   func((void *)&m_base_friction, sizeof(mxs_real), 1);
+   func(&m_base_friction, sizeof(mxs_real), 1);
 
-   func((void *)&m_medium, sizeof(int), 1);
+   func(&m_medium, sizeof(int), 1);
 
    for (i=0; i<m_nSubModels; i++)
    {
-      func((void *)&m_springInfo[i].tension, sizeof(mxs_real), 1);
-      func((void *)&m_springInfo[i].damping, sizeof(mxs_real), 1);
+      func(&m_springInfo[i].tension, sizeof(mxs_real), 1);
+      func(&m_springInfo[i].damping, sizeof(mxs_real), 1);
    }
 
-   func((void *)&m_pointVsTerrain, sizeof(BOOL), 1);
-   func((void *)&m_passThruDT, sizeof(BOOL), 1);
+   func(&m_pointVsTerrain, sizeof(BOOL), 1);
+   func(&m_passThruDT, sizeof(BOOL), 1);
 
-   func((void *)&m_nAttachments, sizeof(int), 1);
-   func((void *)&m_isAttached, sizeof(BOOL), 1);
+   func(&m_nAttachments, sizeof(int), 1);
+   func(&m_isAttached, sizeof(BOOL), 1);
 
-   func((void *)&m_rotAxes, sizeof(ePhysAxes), 1);
-   func((void *)&m_restAxes, sizeof(ePhysAxes), 1);
+   func(&m_rotAxes, sizeof(ePhysAxes), 1);
+   func(&m_restAxes, sizeof(ePhysAxes), 1);
 
-   func((void *)&m_climbingObj, sizeof(ObjID), 1);
-   func((void *)&m_ropeSegment, sizeof(int), 1);
-   func((void *)&m_ropePct, sizeof(mxs_real), 1);
-   func((void *)&m_mantlingState, sizeof(int), 1);
-   func((void *)&m_mantlingTargVec, sizeof(mxs_vector), 1);
+   func(&m_climbingObj, sizeof(ObjID), 1);
+   func(&m_ropeSegment, sizeof(int), 1);
+   func(&m_ropePct, sizeof(mxs_real), 1);
+   func(&m_mantlingState, sizeof(int), 1);
+   func(&m_mantlingTargVec, sizeof(mxs_vector), 1);
 
-   func((void *)&m_referenceFrameObj, sizeof(ObjID), 1);
+   func(&m_referenceFrameObj, sizeof(ObjID), 1);
 
-   func((void *)&m_lastSquishTime, sizeof(m_lastSquishTime), 1);
+   func(&m_lastSquishTime, sizeof(m_lastSquishTime), 1);
 
    // Write positions for each submodel
    for (i=0; i<m_nSubModels; ++i)
@@ -839,16 +841,16 @@ void cPhysModel::Write(PhysReadWrite func) const
 
    // Write overall model position & cog offset
    WritePhysPos(func, &m_pos);
-   func((void *)&m_cog, sizeof(mxs_vector), 1);
+   func(&m_cog, sizeof(mxs_vector), 1);
 
    for (i=0; i<m_nSubModels; i++)
-      func((void *)&m_Offset[i], sizeof(mxs_vector), 1);
+      func(&m_Offset[i], sizeof(mxs_vector), 1);
 
    if (IsPressurePlate())
    {
       int state = GetPPlateState();
 
-      func((void *)&state, sizeof(int), 1);
+      func(&state, sizeof(int), 1);
 
       if ((state == kPPS_Activating) ||
           (state == kPPS_Deactivating))
@@ -858,7 +860,7 @@ void cPhysModel::Write(PhysReadWrite func) const
 
          GetTransLimits(&trans_limit, &trans_limit_size, 1);
 
-         func((void *)&trans_limit, sizeof(mxs_vector), 1);
+         func(&trans_limit, sizeof(mxs_vector), 1);
       }
    }
 

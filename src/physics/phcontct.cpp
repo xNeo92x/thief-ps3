@@ -617,7 +617,7 @@ cPhysObjContactLinks::~cPhysObjContactLinks(void)
 
 static void WriteFaceContact(PhysReadWrite func, ObjID objID, int i, cFaceContact *pFaceContact) 
 {
-   func((void *)&kFaceContactCode, sizeof(kFaceContactCode), 1);
+   func(&kFaceContactCode, sizeof(kFaceContactCode), 1);
    func(&objID, sizeof(ObjID), 1);
    func(&i, sizeof(int), 1);
 
@@ -633,41 +633,41 @@ static void WriteFaceContact(PhysReadWrite func, ObjID objID, int i, cFaceContac
    // face poly
    const cFacePoly *poly = pFaceContact->GetPoly();
 
-   func((void *)&poly->normal, sizeof(mxs_vector), 1);
-   func((void *)&poly->d, sizeof(mxs_real), 1);
+   func(&poly->normal, sizeof(mxs_vector), 1);
+   func(&poly->d, sizeof(mxs_real), 1);
 
    int size = poly->edgePlaneList.Size();
    func(&size, sizeof(int), 1);
 
    for (int j=0; j<size; j++)
    {
-      func((void *)&poly->edgePlaneList[j]->normal, sizeof(mxs_vector), 1);
-      func((void *)&poly->edgePlaneList[j]->d, sizeof(mxs_real), 1);
+      func(&poly->edgePlaneList[j]->normal, sizeof(mxs_vector), 1);
+      func(&poly->edgePlaneList[j]->d, sizeof(mxs_real), 1);
    }
 }
 
 static void WriteEdgeContact(PhysReadWrite func, ObjID objID, int i, cEdgeContact *pEdgeContact) 
 {
-   func((void *)&kEdgeContactCode, sizeof(kEdgeContactCode), 1);
+   func(&kEdgeContactCode, sizeof(kEdgeContactCode), 1);
    func(&objID, sizeof(ObjID), 1);
    func(&i, sizeof(int), 1);
 
-   func((void *)&pEdgeContact->GetStart(), sizeof(mxs_vector), 1);
-   func((void *)&pEdgeContact->GetEnd(), sizeof(mxs_vector), 1);
+   func(&pEdgeContact->GetStart(), sizeof(mxs_vector), 1);
+   func(&pEdgeContact->GetEnd(), sizeof(mxs_vector), 1);
 }
 
 static void WriteVertexContact(PhysReadWrite func, ObjID objID, int i, cVertexContact *pVertexContact) 
 {
-   func((void *)&kVertexContactCode, sizeof(kVertexContactCode), 1);
+   func(&kVertexContactCode, sizeof(kVertexContactCode), 1);
    func(&objID, sizeof(ObjID), 1);
    func(&i, sizeof(int), 1);
 
-   func((void *)&pVertexContact->GetPoint(), sizeof(mxs_vector), 1);
+   func(&pVertexContact->GetPoint(), sizeof(mxs_vector), 1);
 }
 
 static void WriteObjectContact(PhysReadWrite func, ObjID objID, int i, cPhysSubModelInst *pObjContact)
 {
-   func((void *)&kObjectContactCode, sizeof(kObjectContactCode), 1);
+   func(&kObjectContactCode, sizeof(kObjectContactCode), 1);
    func(&objID, sizeof(ObjID), 1);
    func(&i, sizeof(int), 1);
 
@@ -1129,8 +1129,8 @@ void cPhysContactLinks::Read(PhysReadWrite func)
             // face poly
             pFacePoly = new cFacePoly;
 
-            func((void *)&pFacePoly->normal, sizeof(mxs_vector), 1);
-            func((void *)&pFacePoly->d, sizeof(mxs_real), 1);
+            func(&pFacePoly->normal, sizeof(mxs_vector), 1);
+            func(&pFacePoly->d, sizeof(mxs_real), 1);
 
             int size;
             func(&size, sizeof(int), 1);
@@ -1143,8 +1143,8 @@ void cPhysContactLinks::Read(PhysReadWrite func)
             {
                pFacePoly->edgePlaneList[i] = new cFacePoly;
 
-               func((void *)&pFacePoly->edgePlaneList[i]->normal, sizeof(mxs_vector), 1);
-               func((void *)&pFacePoly->edgePlaneList[i]->d, sizeof(mxs_real), 1);
+               func(&pFacePoly->edgePlaneList[i]->normal, sizeof(mxs_vector), 1);
+               func(&pFacePoly->edgePlaneList[i]->d, sizeof(mxs_real), 1);
             }
 
             ///////
@@ -1288,7 +1288,7 @@ void cPhysContactLinks::Write(PhysReadWrite func) const
 void cPhysContactLinks::WriteDone(PhysReadWrite func) const
 {
    // we're done
-   func((void *)&kDoneContactCode, sizeof(kDoneContactCode), 1);
+   func(&kDoneContactCode, sizeof(kDoneContactCode), 1);
 }
 
 

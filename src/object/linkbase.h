@@ -10,6 +10,7 @@
 #define __LINKBASE_H
 #include <linktype.h>
 #include <objtype.h>
+#include <diskorder.h>
 
 //
 // Links
@@ -110,10 +111,11 @@ struct sRelationDataDesc
    ulong size;     // data size 
    ulong flags;    // flags
    IDataOps* data_ops;  // data operations (optional)
+   tDiskOrderFunc disk_order;  // byte order of the data in files (needed without data_ops)
 };  
 
-#define LINK_DATA_DESC(type) { #type, sizeof(type) }
-#define LINK_DATA_DESC_FLAGS(type,flags) { #type, sizeof(type), flags}
+#define LINK_DATA_DESC(type) { #type, sizeof(type), 0, NULL, &DiskOrderAs<type> }
+#define LINK_DATA_DESC_FLAGS(type,flags) { #type, sizeof(type), flags, NULL, &DiskOrderAs<type> }
 #define LINK_NO_DATA { "None", 0 }
 
 //

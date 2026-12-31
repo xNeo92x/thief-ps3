@@ -26,42 +26,42 @@ BOOL cTagDBKey::Match(const cTagDBInputTag *pTag) const
 
    if ((pTag->m_iFlags) & kTagDBInputFlagEnum) {
 
-      if (m_aEnum[0] == Value)
+      if (Enum(0) == Value)
          return TRUE;
 
-      if (m_aEnum[1] == kTagDBKeyEnumUnused)
+      if (Enum(1) == kTagDBKeyEnumUnused)
          return FALSE;
-      if (m_aEnum[1] == Value)
+      if (Enum(1) == Value)
          return TRUE;
 
-      if (m_aEnum[2] == kTagDBKeyEnumUnused)
+      if (Enum(2) == kTagDBKeyEnumUnused)
          return FALSE;
-      if (m_aEnum[2] == Value)
+      if (Enum(2) == Value)
          return TRUE;
 
-      if (m_aEnum[3] == kTagDBKeyEnumUnused)
+      if (Enum(3) == kTagDBKeyEnumUnused)
          return FALSE;
-      if (m_aEnum[3] == Value)
+      if (Enum(3) == Value)
          return TRUE;
 
-      if (m_aEnum[4] == kTagDBKeyEnumUnused)
+      if (Enum(4) == kTagDBKeyEnumUnused)
          return FALSE;
-      if (m_aEnum[4] == Value)
+      if (Enum(4) == Value)
          return TRUE;
 
-      if (m_aEnum[5] == kTagDBKeyEnumUnused)
+      if (Enum(5) == kTagDBKeyEnumUnused)
          return FALSE;
-      if (m_aEnum[5] == Value)
+      if (Enum(5) == Value)
          return TRUE;
 
-      if (m_aEnum[6] == kTagDBKeyEnumUnused)
+      if (Enum(6) == kTagDBKeyEnumUnused)
          return FALSE;
-      if (m_aEnum[6] == Value)
+      if (Enum(6) == Value)
          return TRUE;
 
-      if (m_aEnum[7] == kTagDBKeyEnumUnused)
+      if (Enum(7) == kTagDBKeyEnumUnused)
          return FALSE;
-      if (m_aEnum[7] == Value)
+      if (Enum(7) == Value)
          return TRUE;
 
       return FALSE;

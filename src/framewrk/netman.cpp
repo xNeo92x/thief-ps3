@@ -3192,7 +3192,7 @@ protected:
                netinfo->pAvatar->WriteTagInfo(file);
                // And write out the tNetTransportPlayerID for that player:
                tNetPlayerID dpid = ToNetPlayerID(player);
-               file->Write((char *) &dpid,
+               file->Write(&dpid,
                            sizeof(tNetPlayerID));
             }
          }
@@ -3218,7 +3218,7 @@ protected:
          // Write out the info about the networking in general:
          sNetTag tagData;
          FillTagState(&tagData);
-         file->Write((char*)&tagData,sizeof(tagData));
+         file->Write(&tagData,sizeof(tagData));
 
          // Finish off:
          file->CloseBlock();
@@ -3254,7 +3254,7 @@ protected:
             // Now read in the corresponding tNetTransportPlayerID, right after the
             // avatar:
             tNetPlayerID dpid;
-            file->Read((char *) &dpid, sizeof(tNetPlayerID));
+            file->Read(&dpid, sizeof(tNetPlayerID));
             // Set up the preliminary property value; this will get
             // changed later, if the player actually shows up:
             sNetPlayer nplayer = { dpid, pAvatar, 0 };
@@ -3285,7 +3285,7 @@ protected:
       if (SUCCEEDED(file->OpenBlock(&NetTag,&v)))
       {
          sNetTag tagData;
-         file->Read((char*)&tagData,sizeof(tagData));
+         file->Read(&tagData,sizeof(tagData));
          GetTagState(&tagData);
 
          // Finish off:

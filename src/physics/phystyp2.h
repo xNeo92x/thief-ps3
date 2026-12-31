@@ -17,7 +17,12 @@
 
 #include <matrixs.h>
 
+#ifdef __cplusplus
+#include <tagfile.h>
+typedef cTagFileMover PhysReadWrite;
+#else
 typedef void (*PhysReadWrite) (void *buf, size_t elsize, size_t nelem);
+#endif
 
 typedef int tPhysSubModId;
 

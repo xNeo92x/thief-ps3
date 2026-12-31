@@ -1012,8 +1012,9 @@ typedef struct
 static sMotSwizzle *g_pMotSwizzleMap=NULL;
 static int g_nSwizzleMots;
 
-void CreaturesRead(fCreatureReadWrite func, eObjPartition partition)
+void CreaturesRead(ITagFile *file, eObjPartition partition)
 {
+   const fCreatureReadWrite func(file);
    int i, ver = 0, num = 0;
    if(g_pMotSwizzleMap)
    {
@@ -1032,7 +1033,7 @@ void CreaturesRead(fCreatureReadWrite func, eObjPartition partition)
    if(ver>=7)
    {
       // read in mot swizzle map
-      func((void *)&g_nSwizzleMots, sizeof(int),1);
+      func(&g_nSwizzleMots, sizeof(int),1);
       if (dbLoadHasFailed() || g_nSwizzleMots < 0 || g_nSwizzleMots > 1048576)
       {
          dbLoadReportFailure("creature-reader",
@@ -1042,13 +1043,13 @@ void CreaturesRead(fCreatureReadWrite func, eObjPartition partition)
       }
 
       g_pMotSwizzleMap=new sMotSwizzle[g_nSwizzleMots];
-      func((void *)g_pMotSwizzleMap,sizeof(*g_pMotSwizzleMap),g_nSwizzleMots);
+      func(g_pMotSwizzleMap,sizeof(*g_pMotSwizzleMap),g_nSwizzleMots);
       if (dbLoadHasFailed())
          return;
    }
 
    // read number of creatures
-   func((void *)&num, sizeof(int),1);
+   func(&num, sizeof(int),1);
    if (dbLoadHasFailed() || num < 0 || num > 1048576)
    {
       dbLoadReportFailure("creature-reader","Creature count is invalid");
@@ -1063,12 +1064,12 @@ void CreaturesRead(fCreatureReadWrite func, eObjPartition partition)
       cCreature *pCreature;
 
       // Read general info
-      func((void *)&obj, sizeof(ObjID),1);
+      func(&obj, sizeof(ObjID),1);
       if (dbLoadHasFailed())
          return;
       obj = pObjSys->RemapOnLoad(obj);
 
-      func((void *)&type, sizeof(type),1);
+      func(&type, sizeof(type),1);
       if (dbLoadHasFailed())
          return;
 
@@ -1111,13 +1112,14 @@ void CreaturesRead(fCreatureReadWrite func, eObjPartition partition)
 
 ///////////////////////////////////////////////////
 
-void CreaturesWrite(fCreatureReadWrite func, eObjPartition partition)
+void CreaturesWrite(ITagFile *file, eObjPartition partition)
 {
+   const fCreatureReadWrite func(file);
    int i, max, num, nmot, mot, j;
    sCreatureHandle *pCH;
    IObjectSystem *pObjSys=AppGetObj(IObjectSystem);
 
-   func((void *)&g_kCreatureVersion, sizeof(int),1);
+   func(&g_kCreatureVersion, sizeof(int),1);
 
    max = max_chandle_id();
 
@@ -1142,7 +1144,7 @@ void CreaturesWrite(fCreatureReadWrite func, eObjPartition partition)
    }
 
    // number of motions in swizzle map
-   func((void *)&nmot, sizeof(int),1);
+   func(&nmot, sizeof(int),1);
 
    // write mappings for currently playing motions to motion names, for swizzling
    // iterate over creatures, writing out their data
@@ -1160,16 +1162,16 @@ void CreaturesWrite(fCreatureReadWrite func, eObjPartition partition)
             mp_get_multiped_motions(mp,&mot,&j);
             if(j)
             {
-               func((void *)&mot, sizeof(int),1);
+               func(&mot, sizeof(int),1);
                Label *pname=g_pMotionSet->GetName(mot);
-               func((void *)pname,sizeof(*pname),1);
+               func(pname,sizeof(*pname),1);
             }
          }
       }
    }
 
    // write number of creatures
-   func((void *)&num, sizeof(int),1);
+   func(&num, sizeof(int),1);
    // iterate over creatures, writing out their data
    for (i = 0; i < max; i++)
    {
@@ -1416,15 +1418,15 @@ cCreature::cCreature(int type, ObjID objID, fCreatureReadWrite func, int version
       case 4:
       case 3:
       {
-         func((void *)&lengths.nTorsos,sizeof(int),1);
-         func((void *)&lengths.nLimbs,sizeof(int),1);
+         func(&lengths.nTorsos,sizeof(int),1);
+         func(&lengths.nLimbs,sizeof(int),1);
 
          lengths.pTorsos = new torso[lengths.nTorsos];
          lengths.pLimbs = new limb[lengths.nLimbs];
 
-         func((void *)lengths.pTorsos, sizeof(torso),lengths.nTorsos);
-         func((void *)lengths.pLimbs, sizeof(limb),lengths.nLimbs);
-         func((void *)&lengths.primScale, sizeof(float), 1);
+         func(lengths.pTorsos, sizeof(torso),lengths.nTorsos);
+         func(lengths.pLimbs, sizeof(limb),lengths.nLimbs);
+         func(&lengths.primScale, sizeof(float), 1);
 
          break;
       }
@@ -1435,8 +1437,8 @@ cCreature::cCreature(int type, ObjID objID, fCreatureReadWrite func, int version
 
          // read in old data so next read starts in right place, even though
          // it will be ignored
-         func((void *)&lengths.nTorsos,sizeof(int),1);
-         func((void *)&lengths.nLimbs,sizeof(int),1);
+         func(&lengths.nTorsos,sizeof(int),1);
+         func(&lengths.nLimbs,sizeof(int),1);
 
          lengths.pTorsos = new torso[lengths.nTorsos];
          lengths.pLimbs = new limb[lengths.nLimbs];
@@ -1446,26 +1448,26 @@ cCreature::cCreature(int type, ObjID objID, fCreatureReadWrite func, int version
 
          for (i=0; i<lengths.nTorsos; i++)
          {
-            func((void *)&lengths.pTorsos[i].joint, sizeof(int), 1);
-            func((void *)&lengths.pTorsos[i].parent, sizeof(int), 1);
-            func((void *)&lengths.pTorsos[i].num_fixed_points, sizeof(int), 1);
+            func(&lengths.pTorsos[i].joint, sizeof(int), 1);
+            func(&lengths.pTorsos[i].parent, sizeof(int), 1);
+            func(&lengths.pTorsos[i].num_fixed_points, sizeof(int), 1);
 
-            func((void *)lengths.pTorsos[i].joint_id, sizeof(int), 4);
-            func((void *)lengths.pTorsos[i].pts, sizeof(mxs_vector), 4);
+            func(lengths.pTorsos[i].joint_id, sizeof(int), 4);
+            func(lengths.pTorsos[i].pts, sizeof(mxs_vector), 4);
          }
 
          for (i=0; i<lengths.nLimbs; i++)
          {
-             func((void *)&lengths.pLimbs[i].torso_id, sizeof(int), 1);
-             func((void *)&lengths.pLimbs[i].bend, sizeof(int), 1);
-             func((void *)&lengths.pLimbs[i].num_segments, sizeof(int), 1);
+             func(&lengths.pLimbs[i].torso_id, sizeof(int), 1);
+             func(&lengths.pLimbs[i].bend, sizeof(int), 1);
+             func(&lengths.pLimbs[i].num_segments, sizeof(int), 1);
 
-             func((void *)lengths.pLimbs[i].joint_id, sizeof(short), 5);
-             func((void *)lengths.pLimbs[i].seg, sizeof(mxs_vector), 4);
-             func((void *)lengths.pLimbs[i].seg_len, sizeof(mxs_real), 4);
+             func(lengths.pLimbs[i].joint_id, sizeof(short), 5);
+             func(lengths.pLimbs[i].seg, sizeof(mxs_vector), 4);
+             func(lengths.pLimbs[i].seg_len, sizeof(mxs_real), 4);
          }
 
-         func((void *)&lengths.primScale, sizeof(float), 1);
+         func(&lengths.primScale, sizeof(float), 1);
 
          break;
       }
@@ -1478,17 +1480,17 @@ cCreature::cCreature(int type, ObjID objID, fCreatureReadWrite func, int version
 
          // read in old data so next read starts in right place, even though
          // it will be ignored
-         func((void *)&lengths.nTorsos,sizeof(int),1);
-         func((void *)&lengths.nLimbs,sizeof(int),1);
+         func(&lengths.nTorsos,sizeof(int),1);
+         func(&lengths.nLimbs,sizeof(int),1);
 
          lengths.pTorsos = new torso[lengths.nTorsos];
          lengths.pLimbs = new limb[lengths.nLimbs];
 
          // old torso has one fewer fixed point
-         func((void *)lengths.pTorsos, sizeof(torso)-((sizeof(mxs_vector)+sizeof(int)) * 13),lengths.nTorsos);
+         func(lengths.pTorsos, sizeof(torso)-((sizeof(mxs_vector)+sizeof(int)) * 13),lengths.nTorsos);
          // old torso has one fewer limb seg
-         func((void *)lengths.pLimbs, sizeof(limb)-((sizeof(short)+sizeof(mxs_vector)+sizeof(mxs_real)) * 13),lengths.nLimbs);
-         func((void *)&lengths.primScale, sizeof(float), 1);
+         func(lengths.pLimbs, sizeof(limb)-((sizeof(short)+sizeof(mxs_vector)+sizeof(mxs_real)) * 13),lengths.nLimbs);
+         func(&lengths.primScale, sizeof(float), 1);
 
          break;
       }
@@ -1499,11 +1501,11 @@ cCreature::cCreature(int type, ObjID objID, fCreatureReadWrite func, int version
 
    if (version >= 4)
    {
-      func((void *)&m_trackingObj, sizeof(ObjID), 1);
+      func(&m_trackingObj, sizeof(ObjID), 1);
       m_trackingObj=pObjSys->RemapOnLoad(m_trackingObj);
 
-      func((void *)&m_trackingLoc, sizeof(mxs_vector), 1);
-      func((void *)&m_headOrient, sizeof(mxs_matrix), 1);
+      func(&m_trackingLoc, sizeof(mxs_vector), 1);
+      func(&m_headOrient, sizeof(mxs_matrix), 1);
    }
    else
    {
@@ -1520,17 +1522,17 @@ cCreature::cCreature(int type, ObjID objID, fCreatureReadWrite func, int version
    }
 
    if (version >= 8)
-      func((void *)&m_scalePhys, sizeof(float), 1);
+      func(&m_scalePhys, sizeof(float), 1);
    else
       m_scalePhys = 1.0;
 
    if (version >= 9)
-      func((void *)&m_ballisticStyle, sizeof(int), 1);
+      func(&m_ballisticStyle, sizeof(int), 1);
    else
       m_ballisticStyle = kCMB_Normal;
 
    if(version >= 10)
-      func((void *)&m_MaxAngVel, sizeof(fix), 1);
+      func(&m_MaxAngVel, sizeof(fix), 1);
    else
       m_MaxAngVel = 0x3800;
 
@@ -1553,7 +1555,7 @@ cCreature::cCreature(int type, ObjID objID, fCreatureReadWrite func, int version
    InitMotorState(&m_MotorState);
    if(version>=6)
    {
-      func((void *)&m_MotorState, sizeof(m_MotorState),1);
+      func(&m_MotorState, sizeof(m_MotorState),1);
       // swizzle
       m_MotorState.focus=pObjSys->RemapOnLoad(m_MotorState.focus);
    }
@@ -1582,10 +1584,10 @@ cCreature::cCreature(int type, ObjID objID, fCreatureReadWrite func, int version
    {
       int bufsize;
 
-      func((void *)&bufsize,sizeof(int),1);
+      func(&bufsize,sizeof(int),1);
       uchar *buf=new uchar[bufsize];
 
-      func((void *)buf,bufsize,1);
+      func(buf,bufsize,1);
 
       const int result = mp_read_multiped(&m_sMultiped,buf,bufsize,MotSwizzle);
       if (result != MP_READ_OKAY)
@@ -1691,36 +1693,36 @@ int cCreature::GetActorType()
 void cCreature::Write(fCreatureReadWrite func)
 {
    // Write General Info, for sanity checking
-   func((void *)&m_ObjID, sizeof(m_ObjID),1);
-   func((void *)&m_CreatureType, sizeof(m_CreatureType),1);
+   func(&m_ObjID, sizeof(m_ObjID),1);
+   func(&m_CreatureType, sizeof(m_CreatureType),1);
 
    // Write Lengths
-   func((void *)&m_sMultiped.num_torsos,sizeof(m_sMultiped.num_torsos),1);
-   func((void *)&m_sMultiped.num_limbs,sizeof(m_sMultiped.num_limbs),1);
-   func((void *)m_pTorsos, sizeof(*m_pTorsos),m_sMultiped.num_torsos);
-   func((void *)m_pLimbs, sizeof(*m_pLimbs),m_sMultiped.num_limbs);
-   func((void *)&m_PrimScale, sizeof(m_PrimScale), 1);
+   func(&m_sMultiped.num_torsos,sizeof(m_sMultiped.num_torsos),1);
+   func(&m_sMultiped.num_limbs,sizeof(m_sMultiped.num_limbs),1);
+   func(m_pTorsos, sizeof(*m_pTorsos),m_sMultiped.num_torsos);
+   func(m_pLimbs, sizeof(*m_pLimbs),m_sMultiped.num_limbs);
+   func(&m_PrimScale, sizeof(m_PrimScale), 1);
 
    // Write tracking stuff
-   func((void *)&m_trackingObj, sizeof(ObjID), 1);
-   func((void *)&m_trackingLoc, sizeof(mxs_vector), 1);
-   func((void *)&m_headOrient, sizeof(mxs_matrix), 1);
+   func(&m_trackingObj, sizeof(ObjID), 1);
+   func(&m_trackingLoc, sizeof(mxs_vector), 1);
+   func(&m_headOrient, sizeof(mxs_matrix), 1);
 
-   func((void *)&m_scalePhys, sizeof(float), 1);
-   func((void *)&m_ballisticStyle, sizeof(int), 1);
+   func(&m_scalePhys, sizeof(float), 1);
+   func(&m_ballisticStyle, sizeof(int), 1);
 
-   func((void *)&m_MaxAngVel,sizeof(fix),1);
+   func(&m_MaxAngVel,sizeof(fix),1);
 
    // Write motor state
    m_MotorState.IsPhysical = PhysObjHasPhysics(m_ObjID);
-   func((void *)&m_MotorState, sizeof(m_MotorState),1);
+   func(&m_MotorState, sizeof(m_MotorState),1);
 
    // Write multiped motion stuff
    const int msize=mp_get_write_buffsize(&m_sMultiped);
-   func((void *)&msize,sizeof(msize),1);
+   func(&msize,sizeof(msize),1);
    uchar *buf= new uchar[msize];
    mp_write_multiped(&m_sMultiped, (void *)buf);
-   func((void *)buf,msize,1);
+   func(buf,msize,1);
    delete[] buf;
 }
 

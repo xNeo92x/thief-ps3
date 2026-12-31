@@ -498,9 +498,9 @@ STDMETHODIMP_(BOOL) cQuestData::Save(QuestMoveFunc moveFunc, eQuestDataType type
       if ((pNode->m_type == type) || ((pNode->m_type == kQuestDataUnknown) && (type == kQuestDataMission)))
       {
       len = (int)strlen(pNode->m_pName)+1;
-         moveFunc((void*)&len, sizeof(int), 1);
-         moveFunc((void*)(const char*)pNode->m_pName, sizeof(char), len);
-         moveFunc((void*)&(pNode->m_value), sizeof(int), 1);
+         moveFunc(&len, sizeof(int), 1);
+         moveFunc((const char*)pNode->m_pName, sizeof(char), len);
+         moveFunc(&(pNode->m_value), sizeof(int), 1);
       }
       pNode = m_nameHash.GetNext(handle);
    }
@@ -513,7 +513,7 @@ STDMETHODIMP_(BOOL) cQuestData::Load(QuestMoveFunc moveFunc, eQuestDataType type
    int num;
    int value;
 
-   while ((num = moveFunc((void*)&len, sizeof(int), 1)) == sizeof(int))
+   while ((num = moveFunc(&len, sizeof(int), 1)) == sizeof(int))
    {
       if (len <= 0 || len > 1024)
       {
@@ -528,13 +528,13 @@ STDMETHODIMP_(BOOL) cQuestData::Load(QuestMoveFunc moveFunc, eQuestDataType type
       cStr name(len);
       char* pName = (char*)(const char*)name; 
 
-      if ((num = moveFunc((void*)pName, sizeof(char), len)) != len*sizeof(char))
+      if ((num = moveFunc(pName, sizeof(char), len)) != len*sizeof(char))
       {
          Warning(("cQuestData::Load - bad save format\n"));
          return E_FAIL;
       };
       pName[len - 1] = '\0';
-      if ((num = moveFunc((void*)&value, sizeof(int), 1)) != sizeof(int))
+      if ((num = moveFunc(&value, sizeof(int), 1)) != sizeof(int))
       {
          Warning(("cQuestData::Load - bad save format\n"));
          return E_FAIL;

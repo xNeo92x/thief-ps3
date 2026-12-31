@@ -50,8 +50,8 @@ static BOOL _saveGenericBlocked(ITagFile *file, blockHeader *hdr, void *mem, Tag
    
    if (file->OpenBlock(tag,ver)!=S_OK) return FALSE;
    write_sz=hdr->elem_cnt*hdr->size_per;
-   if (file->Write((char*)hdr,sizeof(blockHeader))==sizeof(blockHeader))
-      if (file->Write((char*)mem,write_sz)==write_sz)
+   if (file->Write(hdr,sizeof(blockHeader))==sizeof(blockHeader))
+      if (file->Write((const char*)mem,write_sz)==write_sz)
          rv=TRUE;
    file->CloseBlock();
    return rv;
@@ -63,7 +63,7 @@ static void *_loadGenericBlocked(ITagFile *file, TagFileTag *tag, TagVersion *ve
    char *mem=NULL;
 
    if (file->OpenBlock(tag,newver)!=S_OK) return NULL;
-   if (file->Read((char*)hdr,sizeof(blockHeader))==sizeof(blockHeader))
+   if (file->Read(hdr,sizeof(blockHeader))==sizeof(blockHeader))
    {
       int read_sz=hdr->elem_cnt*hdr->size_per;
       mem=(char*)Malloc(read_sz); 
@@ -128,7 +128,11 @@ static BOOL _saveAllTextures(ITagFile *file)
       BOOL rv;
       int size=ResBlockSize(mem);
       if (file->OpenBlock(&TextureTag,&TextureVer)!=S_OK) return FALSE;
-      rv=(file->Write((char*)mem,size)==size);
+      // three numbers, then nothing but text (see lresdisk.c)
+      const int *header=(const int*)mem;
+      const int header_size=3*sizeof(int);
+      rv=(file->Write(header,header_size)==header_size) &&
+         (file->Write((const char*)mem+header_size,size-header_size)==size-header_size);
       file->CloseBlock();
       Free(mem);
       return rv;
@@ -147,7 +151,9 @@ static BOOL _loadAllTextures(ITagFile *file)
    if (file->OpenBlock(&TextureTag,&LocalVer)!=S_OK) return FALSE;
    size=file->BlockSize(file->CurrentBlock());
    mem=(void *)Malloc(size);
-   rv=(file->Read((char *)mem,size)==size);
+   rv=(file->Read((char*)mem,size)==size) && size>=3*(int)sizeof(int);
+   if (rv)
+      DiskOrder32(mem,3);
    Assrt(size==ResBlockSize(mem));
    file->CloseBlock();
    if (rv)           // successfully read the data, now lets try to load

@@ -52,7 +52,10 @@ void TagFileNotifyError(ITagFile* file, const TagFileTag* tag,
 template<typename T>
 static bool read_exact(FILE* file, T& value)
 {
-	return fread(&value, sizeof(value), 1, file) == 1;
+	if (fread(&value, sizeof(value), 1, file) != 1)
+		return false;
+	DiskOrder(&value);
+	return true;
 }
 
 void TagFileNotifyBlockObserver(ITagFile* file, const TagFileTag* tag,
@@ -83,9 +86,11 @@ TagFileTable::~TagFileTable()
 }
 
 template<typename T>
-static void write(FILE* file, T&& x)
+static void write(FILE* file, const T& x)
 {
-	Verify(fwrite(&(x), sizeof(x), 1, file) == 1);
+	T copy = x;
+	DiskOrderBytes(&copy, sizeof(copy), kDiskWrite);
+	Verify(fwrite(&copy, sizeof(copy), 1, file) == 1);
 }
 
 void TagFileTable::Write(FILE* file)
@@ -96,12 +101,6 @@ void TagFileTable::Write(FILE* file)
 	tHashSetHandle idx;
 	for (auto e = GetFirst(idx); e != nullptr; e = GetNext(idx))
 		write(file, *e);
-}
-
-template<typename T>
-static void read(FILE* file, T&& x)
-{
-	Verify(fread(&(x), sizeof(x), 1, file) == 1);
 }
 
 bool TagFileTable::Read(FILE* file, uint64_t fileSize, uint64_t tableOffset)
@@ -408,6 +407,7 @@ STDMETHODIMP_(HRESULT) TagFileWrite::OpenBlock(const TagFileTag* tag, TagVersion
 
 	SetCurBlock(tag);
 
+	DiskOrderBytes(&header, sizeof(header), kDiskWrite);
 	size_t len = fwrite(&header, 1, sizeof(header), file);
 	if (len != sizeof(header))
 	{
@@ -564,6 +564,7 @@ STDMETHODIMP_(HRESULT) TagFileRead::OpenBlock(const TagFileTag* tag, TagVersion*
 		SetCurBlock(nullptr);
 		return E_FAIL;
 	}
+	DiskOrder(&header);
 	if (!DarkBufferHasNull(header.tag.label,sizeof(header.tag.label)) ||
 		std::memcmp(&header.tag, &block->key, sizeof(header.tag)) != 0)
 	{

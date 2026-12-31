@@ -986,6 +986,10 @@ static bool exiting = FALSE;
 			}
 		}
 
+#elif defined(WARN_ON)
+
+	mprintf("%s", buff);
+
 #endif
 
 //	If error, exit cleanly

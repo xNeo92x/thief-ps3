@@ -18,9 +18,9 @@ extern "C" char etext[] __attribute__((weak));
 namespace
 {
 
-// The program's own code lies below this address, its data and heap too.
+// Code, data and heap start here; the stacks of the threads end there.
 constexpr uint64_t kLowestCode = 0x10000;
-constexpr uint64_t kHighestAddress = 0xD0000000;
+constexpr uint64_t kHighestAddress = 0xE0000000;
 
 bool ValidStack(uint64_t address)
 {

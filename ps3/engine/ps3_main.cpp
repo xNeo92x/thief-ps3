@@ -11,6 +11,7 @@
 #include <ps3_thread.h>
 #include <rsx_device.h>
 
+#include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,6 +93,31 @@ const char *GameProfile()
    return Exists("dark.gam") ? "tdp" : NULL;
 }
 
+// install.cfg names the folder the game was installed in on the PC.
+void ReadInstallPath()
+{
+   FILE *file = fopen("install.cfg", "r");
+   if (!file)
+      return;
+   char line[512];
+   while (fgets(line, sizeof(line), file))
+   {
+      if (strncasecmp(line, "install_path", 12) || !isspace((unsigned char)line[12]))
+         continue;
+      char *start = line + 12, *end = line + strlen(line);
+      while (isspace((unsigned char)*start))
+         ++start;
+      while (end > start && isspace((unsigned char)end[-1]))
+         --end;
+      *end = 0;
+      // A path like "." or "\\" would match too much.
+      if (end - start > 3)
+         Ps3FilesSetInstallPath(start);
+      break;
+   }
+   fclose(file);
+}
+
 void Engine(void *)
 {
    std::vector<const char *> arguments;
@@ -124,6 +150,7 @@ int main(int, const char **)
       Ps3TicksToUs(Ps3Ticks() - start) / 1000, profile ? profile : "");
    if (profile)
    {
+      ReadInstallPath();
       setenv("DARK_GAME_PROFILE", profile, 1);
       setenv("DARK_GAME_PATH", PS3_DATA_DIR, 1);
       setenv("DARK_CONTENT_MODE", "vanilla", 1);

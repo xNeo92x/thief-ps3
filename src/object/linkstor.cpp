@@ -208,8 +208,8 @@ STDMETHODIMP cBaseLinkStore::Save(RelationID id, IUnknown* fileunk, int partitio
          if (IsLinkSavePartition(id, link.source,link.dest, partition) 
              && gpObjSys->Exists(link.source) && gpObjSys->Exists(link.dest))
          {
-            file->Write((char*)&id,sizeof(id));
-            file->Write((char*)&link,sizeof(link));
+            file->Write(&id,sizeof(id));
+            file->Write(&link,sizeof(link));
          }
       }
       SafeRelease(query);
@@ -244,8 +244,8 @@ STDMETHODIMP cBaseLinkStore::Load(RelationID id, IUnknown* fileunk, int partitio
       {  
          LinkID linkid;
          sLink link; 
-         if (file->Read((char*)&linkid, sizeof(linkid)) != sizeof(linkid) ||
-             file->Read((char*)&link, sizeof(link)) != sizeof(link))
+         if (file->Read(&linkid, sizeof(linkid)) != sizeof(linkid) ||
+             file->Read(&link, sizeof(link)) != sizeof(link))
          {
             dbLoadReportFailure("relation-reader", "Truncated link record");
             retval = E_FAIL;
@@ -351,11 +351,11 @@ STDMETHODIMP cBaseLinkDataStore::Save(RelationID id , IUnknown* fileunk, int fil
       if (ops)
          ops->AddRef(); 
       else
-         ops = new cFixedSizeDataOps(desc->size);
+         ops = new cFixedSizeDataOps(desc->size,desc->disk_order);
 
       // Write out the data version
       ulong version = ops->Version();
-      file->Write((char*)&version,sizeof(version));
+      file->Write(&version,sizeof(version));
 
       // wrap a "cWriteable" around the tagfile
       IDataOpsFile* opfile = new cDataOpsTagFile(file);
@@ -374,7 +374,7 @@ STDMETHODIMP cBaseLinkDataStore::Save(RelationID id , IUnknown* fileunk, int fil
             if (data != NULL)
             {
                // write the id
-               file->Write((char*)&id,sizeof(id));
+               file->Write(&id,sizeof(id));
                // write the data, using its write op
                ops->Write(sDatum(data),opfile); 
             }
@@ -411,11 +411,11 @@ STDMETHODIMP cBaseLinkDataStore::Load(RelationID id , IUnknown* fileunk, int fil
       if (ops)
          ops->AddRef();
       else
-         ops = new cFixedSizeDataOps(desc->size); 
+         ops = new cFixedSizeDataOps(desc->size,desc->disk_order); 
 
       // Read in data version;
       ulong version = 0;
-      const bool readVersion = file->Read((char*)&version, sizeof(version)) == sizeof(version);
+      const bool readVersion = file->Read(&version, sizeof(version)) == sizeof(version);
       if (!readVersion || version > (ulong)ops->ReadVersion())
       {
          if (!readVersion)
@@ -446,7 +446,7 @@ STDMETHODIMP cBaseLinkDataStore::Load(RelationID id , IUnknown* fileunk, int fil
       {
          LinkID link;
          // read in the link id
-         if (file->Read((char*)&link, sizeof(link)) != sizeof(link))
+         if (file->Read(&link, sizeof(link)) != sizeof(link))
          {
             dbLoadReportFailure("relation-reader", "Truncated relation-data link ID");
             retval = E_FAIL;

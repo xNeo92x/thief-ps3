@@ -109,16 +109,16 @@ void cSchemaSamples::Write(ITagFile *pFile)
    int i;
    cStr *pStr;
 
-   pFile->Write((char*)&num, sizeof(int));
+   pFile->Write(&num, sizeof(int));
    for (i=0; i<num; i++)
    {
       int strLen;
 
       pStr = sampleArray[i];
       strLen = pStr->GetLength();
-      pFile->Write((char*)(&strLen), sizeof(int));
+      pFile->Write((&strLen), sizeof(int));
       pFile->Write(*pStr, sizeof(char)*pStr->GetLength());
-      pFile->Write((char*)&(freqArray[i]), sizeof(uchar));
+      pFile->Write(&(freqArray[i]), sizeof(uchar));
    }
 }
 
@@ -266,17 +266,17 @@ void SchemaSamplesRead(ITagFile *pFile)
       cStr strBuffer;
 
       SchemaSamplesClear();
-      while (pFile->Read((char*)&objID, sizeof(objID)))
+      while (pFile->Read(&objID, sizeof(objID)))
       {
-         pFile->Read((char*)&num, sizeof(int));
+         pFile->Read(&num, sizeof(int));
          pSchemaSamples = new cSchemaSamples(num);
          for (i=0; i<num; i++)
          {
-            pFile->Read((char*)&strLen, sizeof(int));
+            pFile->Read(&strLen, sizeof(int));
             pFile->Read(strBuffer.GetBufferSetLength(strLen+1),
                         strLen*sizeof(char));
             strBuffer[strLen] = '\0';
-            pFile->Read((char*)&freq, sizeof(uchar));
+            pFile->Read(&freq, sizeof(uchar));
             pSchemaSamples->Set(i, (const char*)strBuffer, freq);
          }
          pSchemaSampleHash->Set(objID, pSchemaSamples);
@@ -295,7 +295,7 @@ void SchemaSamplesWrite(ITagFile *pFile)
       iter = pSchemaSampleHash->Iter();
       while (!iter.Done())
       {
-         pFile->Write((char*)&(iter.Key()), sizeof(iter.Key()));
+         pFile->Write(&(iter.Key()), sizeof(iter.Key()));
          ((cSchemaSamples*)(iter.Value()))->Write(pFile);
          iter.Next();
       }

@@ -289,16 +289,16 @@ static const char *NullifyOnLoadList[] =
 
 void cPlayerMode::Read(ITagFile *file)
 {
-   file->Read((char *)&m_curMode, sizeof(ePlayerMode));
+   file->Read(&m_curMode, sizeof(ePlayerMode));
 
    SetMode(m_curMode);
 
    int size;
-   file->Read((char *)&size, sizeof(int));
+   file->Read(&size, sizeof(int));
    
    m_speedScale.SetSize(size);
    for (int i=0; i<size; i++)
-      file->Read((char *)&m_speedScale[i], sizeof(sScaleElem));
+      file->Read(&m_speedScale[i], sizeof(sScaleElem));
 
    // @HACK: nullify  any items on the zero speed list
    int i, j;
@@ -319,14 +319,14 @@ void cPlayerMode::Read(ITagFile *file)
  
 void cPlayerMode::Write(ITagFile *file)
 {
-   file->Write((char *)&m_curMode, sizeof(ePlayerMode));
+   file->Write(&m_curMode, sizeof(ePlayerMode));
 
    int size;
    size = m_speedScale.Size();
    
-   file->Write((char *)&size, sizeof(int));
+   file->Write(&size, sizeof(int));
    for (int i=0; i<size; i++)
-      file->Write((char *)&m_speedScale[i], sizeof(sScaleElem));
+      file->Write(&m_speedScale[i], sizeof(sScaleElem));
 }
 
 ////////////////////////////////////////

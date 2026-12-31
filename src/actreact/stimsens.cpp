@@ -286,7 +286,11 @@ public:
       const sReactionDesc* react = Reactions->DescribeReaction(tron->effect.kind);
       len += file->Write(react->name,sizeof(react->name));
       // write out param
-      len += file->Write(&tron->effect.param,sizeof(tron->effect.param));
+      sReactionParam param = tron->effect.param;
+      if (react->param_type.disk_order)
+         react->param_type.disk_order(&param.data,sizeof(param.data),kDiskWrite);
+      len += file->Write(param.obj,sizeof(param.obj));
+      len += file->Write(param.data.bits,sizeof(param.data.bits));
 
       return (len == sizeof(tron->order)
               + sizeof(tron->trigger)
@@ -332,16 +336,21 @@ public:
       if (version == kVerInitial)
       {
          // Just read in "data" field
-         len += file->Read(&param->data,sizeof(param->data));
+         len += file->Read(param->data.bits,sizeof(param->data.bits));
       }         
       else
       {
-         len += file->Read(param,sizeof(*param));
+         len += file->Read(param->obj,sizeof(param->obj));
+         len += file->Read(param->data.bits,sizeof(param->data.bits));
          
          // Remap obj ID's on load
          for (int i = 0; i < kReactNumObjs; i++)
             param->obj[i] = ObjRemapOnLoad(param->obj[i]);
       }
+
+      const sReactionDesc* effect = Reactions->DescribeReaction(tron->effect.kind);
+      if (effect && effect->param_type.disk_order)
+         effect->param_type.disk_order(&param->data,sizeof(param->data),kDiskRead);
 
       BOOL success = len == sizeof(tron->order)
          + sizeof(tron->trigger)
@@ -451,8 +460,8 @@ public:
       // Remap the link id
       if (SUCCEEDED(result))
       {
-         LinkID id = (LinkID)(intptr_t)dat->value;
-         dat->value = (void*)(intptr_t)mpLinkMan->RemapOnLoad(id);
+         LinkID* id = (LinkID*)&dat->value;
+         *id = mpLinkMan->RemapOnLoad(*id);
       }
       return result; 
    }

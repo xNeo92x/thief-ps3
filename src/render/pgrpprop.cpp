@@ -121,7 +121,8 @@ public:
 
 class cParticleGroupStore : public cHashPropertyStore<cParticleGroupOps>
 { 
-   static BOOL WriteBytes(IDataOpsFile *file, const void *data, int size)
+   template <class T>
+   static BOOL WriteBytes(IDataOpsFile *file, const T *data, int size)
    {
       return file->Write(data, size) == size;
    }

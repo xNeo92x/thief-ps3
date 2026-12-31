@@ -68,18 +68,11 @@ typedef struct _StateRecord
 TagFileTag QuestSystemTags[2] = { { "QUEST_DB" }, {"QUEST_CMP" } };
 TagVersion QuestSystemVersion = { 0, 1 };
 
-static ITagFile* tagfile = NULL;
-static long movefunc(void *buf, size_t elsize, size_t nelem)
-{
-   return ITagFile_Move(tagfile,(char*)buf,(int)(elsize*nelem));
-}
-
 static BOOL setup_tagfile(ITagFile* file, TagFileTag *tag,
                           TagVersion *version)
 {
    HRESULT result;
    TagVersion found_version = *version;
-   tagfile = file;
 
    result = file->OpenBlock(tag, &found_version);
    if (!VersionNumsEqual(&found_version,version))
@@ -104,7 +97,7 @@ EXTERN void QuestDataLoadTagFile(eQuestDataType type, ITagFile* file)
                      &QuestSystemVersion))
    {
       AutoAppIPtr(QuestData); 
-      pQuestData->Load(movefunc, type);
+      pQuestData->Load(file, type);
       cleanup_tagfile(file);
    }
 }
@@ -116,7 +109,7 @@ EXTERN void QuestDataSaveTagFile(eQuestDataType type, ITagFile* File)
                      &QuestSystemVersion))
    {
       AutoAppIPtr(QuestData); 
-      pQuestData->Save(movefunc, type);
+      pQuestData->Save(File, type);
       cleanup_tagfile(File);
    }
 }

@@ -233,7 +233,7 @@ static void move_sim_time(ITagFile* file)
    if (SUCCEEDED(file->OpenBlock(&TimeTag,&v)))
    {
       sSimTime time = gSimTime;
-      file->Move((char*)&time,sizeof(time));
+      file->Move(&time,sizeof(time));
       if (file->OpenMode() == kTagOpenRead)
          gSimTime = time;
 

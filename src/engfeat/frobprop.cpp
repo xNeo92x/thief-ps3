@@ -117,7 +117,7 @@ uchar ObjFrobResultForLoc(eFrobLoc loc, ObjID obj)
 // frob proxy link
 #define FROB_RELATION_QCASES (kQCaseSetSourceKnown|kQCaseSetDestKnown)
 static sRelationDesc     frobProxyRelDesc  = { "FrobProxy", };
-static sRelationDataDesc frobProxyDataDesc = { "FrobProxyInfo", sizeof(int), };
+static sRelationDataDesc frobProxyDataDesc = { "FrobProxyInfo", sizeof(int), 0, NULL, &DiskOrderAs<int> };
 // auto-create ??
 
 static const char *proxy_bit_names[]= {"Do Inv", "No World", "Do ToolSrc", "No ToolDst", "AllowDirect"};

@@ -229,6 +229,8 @@ STDMETHODIMP cFixedSizeDataOps::Read(sDatum* pdat, IDataOpsFile* file, int versi
       delete [] buf;
       return E_FAIL;
    }
+   if (mDiskOrder)
+      mDiskOrder(buf, version, kDiskRead);
 
    if (!pdat->value)
       *pdat = New();
@@ -240,9 +242,15 @@ STDMETHODIMP cFixedSizeDataOps::Read(sDatum* pdat, IDataOpsFile* file, int versi
 
 STDMETHODIMP cFixedSizeDataOps::Write(sDatum val, IDataOpsFile* file) 
 {
-   if (file->Write(val.value,mSize) == mSize)
-      return S_OK;
-   return E_FAIL; 
+   if (!mDiskOrder)
+      return file->Write((const char*)val.value,mSize) == mSize ? S_OK : E_FAIL;
+
+   char* buf = new char[mSize];
+   memcpy(buf,val.value,mSize);
+   mDiskOrder(buf,mSize,kDiskWrite);
+   const BOOL written = file->Write(buf,mSize) == mSize;
+   delete [] buf;
+   return written ? S_OK : E_FAIL; 
 }
 
 

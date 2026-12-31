@@ -229,7 +229,7 @@ BOOL AIInitCameraAbility(IAIManager *)
    StructDescRegister(&g_AICameraStructDesc);
 
    sRelationDesc cameraLinkDesc = {"AICamera", kRelationNetworkLocalOnly, 0, 0 };
-   sRelationDataDesc cameraLinkDataDesc = { "sAICameraLinkData", sizeof(sAICameraLinkData), kRelationDataAutoCreate};
+   sRelationDataDesc cameraLinkDataDesc = LINK_DATA_DESC_FLAGS(sAICameraLinkData, kRelationDataAutoCreate);
 
    g_pAICameraLinks = CreateStandardRelation(&cameraLinkDesc, &cameraLinkDataDesc, (kQCaseSetSourceKnown));
    return TRUE;

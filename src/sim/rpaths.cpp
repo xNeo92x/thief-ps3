@@ -131,12 +131,14 @@ void AIRoomDBSpew()
 
 ////////////////////////////////////////////////////////////////////////////////
 
+#if ROOM_PATHS
 // @TBD (toml 03-17-98): hmmm
 static int ReadWriteAdaptor(void * pfnOuter, void * buf, size_t e, size_t n)
 {
    (*((AIRoomDBReadWrite)pfnOuter))(buf, e, n);
    return 0;
 }
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 

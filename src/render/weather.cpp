@@ -1141,7 +1141,7 @@ EXTERN void WeatherSave(ITagFile *pFile)
    HRESULT result=ITagFile_OpenBlock(pFile, &g_WeatherTag, &g_WeatherVersion);
 
    if (result == S_OK) {
-      pFile->Write((char *) g_pWeatherPerCell, wr_num_cells);
+      pFile->Write(g_pWeatherPerCell, wr_num_cells);
       ITagFile_CloseBlock(pFile);
    }
 }
@@ -1158,7 +1158,7 @@ EXTERN void WeatherLoad(ITagFile *pFile)
    if (result == S_OK
     && FoundVersion.major == g_WeatherVersion.major
     && FoundVersion.minor == g_WeatherVersion.minor) {
-      pFile->Read((char *) g_pWeatherPerCell, wr_num_cells);
+      pFile->Read(g_pWeatherPerCell, wr_num_cells);
       ITagFile_CloseBlock(pFile);
 
       SetDerivedGlobals();

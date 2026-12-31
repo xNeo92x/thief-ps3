@@ -879,6 +879,41 @@ void SaveScreenshot()
    s_shotName[0] = 0;
 }
 
+// Writes the engine's 2D picture as it was captured, for tests.
+void DumpCanvas(const char *file)
+{
+   const sCanvas &canvas = s_canvas;
+   int used = 0;
+   for (int y = 0; y < canvas.height; ++y)
+      used += canvas.rowUsed[y] != 0;
+   Ps3Log("[canvas] %dx%d, %d bits, generation %u, %d rows used, transparent %d, overlay %d\n", canvas.width,
+      canvas.height, canvas.depth, (unsigned)canvas.generation, used, canvas.transparent, s_overlayEnabled);
+   if (!canvas.source)
+      return;
+   char name[256];
+   snprintf(name, sizeof(name), PS3_USR_DIR "/%s.ppm", file);
+   FILE *output = fopen(name, "wb");
+   if (!output)
+      return;
+   fprintf(output, "P6\n%d %d\n255\n", canvas.width, canvas.height);
+   std::vector<u32> line(canvas.width);
+   std::vector<u8> bytes(canvas.width * 3);
+   for (int y = 0; y < canvas.height; ++y)
+   {
+      ConvertRow(canvas.copy.data() + y * CanvasRowBytes(canvas.width, canvas.depth), line.data(), canvas.width,
+         canvas.depth, false, canvas.palette);
+      for (int x = 0; x < canvas.width; ++x)
+      {
+         bytes[x * 3] = (u8)(line[x] >> 16);
+         bytes[x * 3 + 1] = (u8)(line[x] >> 8);
+         bytes[x * 3 + 2] = (u8)line[x];
+      }
+      fwrite(bytes.data(), 1, bytes.size(), output);
+   }
+   fclose(output);
+   Ps3Log("[canvas] %s\n", name);
+}
+
 void CountFrame()
 {
    const sFrameTimes &times = LastTimes();
@@ -958,8 +993,13 @@ void Ps3RenderScreenshot(const char *name)
    snprintf(s_shotName, sizeof(s_shotName), "%s", name);
 }
 
-bool Ps3RenderCommand(const char *, const char *)
+bool Ps3RenderCommand(const char *command, const char *arguments)
 {
+   if (!strcmp(command, "canvas"))
+   {
+      DumpCanvas(*arguments ? arguments : "canvas");
+      return true;
+   }
    return false;
 }
 

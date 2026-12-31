@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <lg.h>
+#include <diskorder.h>
 #include <multiped.h>
 #include <motstruc.h>
 
@@ -279,6 +280,9 @@ typedef struct { MP_DISK_NODE_FIELDS(uint64_t); } sMotionDisk64;
 #pragma pack(pop)
 #undef MP_DISK_NODE_FIELDS
 
+DISK_TABLE(sMotionDisk32);
+DISK_TABLE(sMotionDisk64);
+
 _Static_assert(sizeof(sMotionDisk32) == 191, "retail motion record layout");
 _Static_assert(sizeof(sMotionDisk64) == 215, "packed 64-bit motion record layout");
 
@@ -333,6 +337,7 @@ static void mp_write_motlist(multiped *mp, uchar *buf)
    header[0] = list->signature;
    header[1] = list->flags;
    header[2] = count | MP_MOTLIST_INDEXED_LIMB;
+   DiskOrder32(header, 3);
    memcpy(buf, header, sizeof(header));
    if (count)
    {
@@ -346,6 +351,7 @@ static void mp_write_motlist(multiped *mp, uchar *buf)
             if (motion->params.ep.l == &mp->limbs[i])
                disk.params.ep.limb = i + 1;
       }
+      DISK_ORDER(sMotionDisk32, &disk, 1);
       memcpy(buf + sizeof(header), &disk, sizeof(disk));
    }
 }
@@ -362,6 +368,7 @@ static int mp_read_motlist(multiped *mp, const uchar *buf, size_t size,
    if (size < sizeof(header))
       return MP_READ_BAD_CONFIG;
    memcpy(header, buf, sizeof(header));
+   DiskOrder32(header, 3);
    count = header[2] & ~MP_MOTLIST_INDEXED_LIMB;
    size -= sizeof(header);
    buf += sizeof(header);
@@ -373,6 +380,7 @@ static int mp_read_motlist(multiped *mp, const uchar *buf, size_t size,
       {
          sMotionDisk32 disk;
          memcpy(&disk, buf, sizeof(disk));
+         DISK_ORDER(sMotionDisk32, &disk, 1);
          MP_COPY_MOTION_VALUES(&value, &disk);
          if (header[2] & MP_MOTLIST_INDEXED_LIMB)
             limb_index = disk.params.ep.limb;
@@ -381,6 +389,7 @@ static int mp_read_motlist(multiped *mp, const uchar *buf, size_t size,
       {
          sMotionDisk64 disk;
          memcpy(&disk, buf, sizeof(disk));
+         DISK_ORDER(sMotionDisk64, &disk, 1);
          MP_COPY_MOTION_VALUES(&value, &disk);
       }
       else if (!(header[2] & MP_MOTLIST_INDEXED_LIMB) && size == sizeof(mps_motion_node))
@@ -444,6 +453,7 @@ int mp_read_multiped(multiped* mp, const void* buf, size_t size,
    if (size < sizeof(mxs_matrix) + sizeof(num_joints))
       return MP_READ_BAD_CONFIG;
    memcpy(&num_joints, curpos + sizeof(mxs_matrix), sizeof(num_joints));
+   DiskOrder32(&num_joints, 1);
    if (num_joints < 0 || num_joints > MAX_JOINTS || num_joints != mp->num_joints)
       return MP_READ_BAD_CONFIG;
    prefix = sizeof(mxs_matrix) + sizeof(num_joints) + num_joints +
@@ -452,10 +462,12 @@ int mp_read_multiped(multiped* mp, const void* buf, size_t size,
       return MP_READ_BAD_CONFIG;
 
    memcpy(&mp->global_orient, curpos, sizeof(mxs_matrix));
+   DiskOrder32(&mp->global_orient, sizeof(mxs_matrix) / 4);
    curpos += sizeof(mxs_matrix) + sizeof(num_joints);
    memcpy(mp->joint_map, curpos, num_joints);
    curpos += num_joints;
    memcpy(rotations, curpos, sizeof(quat) * (num_joints + 1));
+   DiskOrder32(rotations, sizeof(quat) / 4 * (num_joints + 1));
    mx_zero_vec(&xlat);
    mp_apply_motion(mp, rotations, &xlat, -1);
    return mp_read_motlist(mp, (const uchar *)buf + prefix, size - prefix, swizzle_func);
@@ -473,12 +485,15 @@ void mp_write_multiped(multiped* mp, void* buf)
    uchar *curpos = (uchar *)buf;
 
    memcpy(curpos, &mp->global_orient, sizeof(mxs_matrix));
+   DiskOrder32(curpos, sizeof(mxs_matrix) / 4);
    curpos += sizeof(mxs_matrix);
    memcpy(curpos, &mp->num_joints, sizeof(mp->num_joints));
+   DiskOrder32(curpos, 1);
    curpos += sizeof(mp->num_joints);
    memcpy(curpos, mp->joint_map, mp->num_joints);
    curpos += mp->num_joints;
    memcpy(curpos, mp->rel_orients, sizeof(quat) * (mp->num_joints + 1));
+   DiskOrder32(curpos, sizeof(quat) / 4 * (mp->num_joints + 1));
    curpos += sizeof(quat) * (mp->num_joints + 1);
    mp_write_motlist(mp, curpos);
 }

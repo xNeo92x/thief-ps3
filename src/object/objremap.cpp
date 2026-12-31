@@ -75,8 +75,8 @@ EXTERN void SaveObjMappingTable(ITagFile* pFile)
          if (name != NULL)
          {
             ulong size = (ulong)strlen(name)+1;
-            pFile->Write((char*)&obj,sizeof(obj));
-            pFile->Write((char*)&size,sizeof(size));
+            pFile->Write(&obj,sizeof(obj));
+            pFile->Write(&size,sizeof(size));
             pFile->Write(name,size);
 
          }
@@ -112,7 +112,7 @@ void LoadObjMappingTable(ITagFile* pFile)
 
          // read in an objid
          if (pFile->TellFromEnd() < sizeof(loadobj) ||
-             pFile->Read((char*)&loadobj,sizeof(loadobj)) != sizeof(loadobj))
+             pFile->Read(&loadobj,sizeof(loadobj)) != sizeof(loadobj))
          {
             dbLoadReportFailure("object-reader",
                                 "Object mapping table ends inside an object id");
@@ -125,7 +125,7 @@ void LoadObjMappingTable(ITagFile* pFile)
          else
          {
             if (pFile->TellFromEnd() < sizeof(size) ||
-                pFile->Read((char*)&size,sizeof(size)) != sizeof(size))
+                pFile->Read(&size,sizeof(size)) != sizeof(size))
             {
                dbLoadReportFailure("object-reader",
                                    "Object mapping table ends inside a name size");

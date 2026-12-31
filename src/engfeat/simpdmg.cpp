@@ -348,7 +348,7 @@ static sRelationDesc corpse_rdesc =
    "Corpse",
 }; 
 
-static sRelationDataDesc corpse_ddesc = {"Propagate Source Scale?", sizeof(BOOL),}; 
+static sRelationDataDesc corpse_ddesc = {"Propagate Source Scale?", sizeof(BOOL), 0, NULL, &DiskOrderAs<BOOL> }; 
 
 static sFieldDesc corpse_fdesc = 
    { "Propagate Source Scale?", kFieldTypeBool, sizeof(BOOL), 0, 0 };

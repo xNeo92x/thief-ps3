@@ -80,18 +80,11 @@ IBoolProperty        *g_pPhysCanMantleProp = NULL;
 TagFileTag PhysicsSystemTag = { "PHYS_SYSTEM" };
 TagVersion PhysicsSystemVersion = { 0, 1 };
 
-static ITagFile* tagfile = NULL;
-static void movefunc(void *buf, size_t elsize, size_t nelem)
-{
-   ITagFile_Move(tagfile, (char *)buf, (int)(elsize * nelem));
-}
-
 static BOOL setup_tagfile(ITagFile* file, TagFileTag *tag,
                           TagVersion *version)
 {
    HRESULT result;
    TagVersion found_version = *version;
-   tagfile = file;
 
    result = ITagFile_OpenBlock(file, tag, &found_version);
    return (result == S_OK
@@ -194,7 +187,7 @@ public:
                if (setup_tagfile(objdata.db.load, &PhysicsSystemTag,
                                  &PhysicsSystemVersion))
                {
-                  PhysRead(movefunc,DB_OBJ_PARTITION(msg));
+                  PhysRead(objdata.db.load,DB_OBJ_PARTITION(msg));
                   cleanup_tagfile(objdata.db.load);
                }
             }
@@ -205,7 +198,7 @@ public:
                if (setup_tagfile(objdata.db.save, &PhysicsSystemTag,
                                  &PhysicsSystemVersion))
                {
-                  PhysWrite(movefunc, DB_OBJ_PARTITION(msg));
+                  PhysWrite(objdata.db.save, DB_OBJ_PARTITION(msg));
                   cleanup_tagfile(objdata.db.save);
                }
             break;

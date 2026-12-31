@@ -64,18 +64,11 @@ typedef struct _StateRecord
 TagFileTag TexturePatchTag = { "TXTPAT_DB" };
 TagVersion TexturePatchVersion = { 0, 1 };
 
-static ITagFile* tagfile = NULL;
-static long movefunc(void *buf, size_t elsize, size_t nelem)
-{
-   return ITagFile_Move(tagfile,(char*)buf,(int)(elsize*nelem));
-}
-
 static BOOL setup_tagfile(ITagFile* file, TagFileTag *tag,
                           TagVersion *version)
 {
    HRESULT result;
    TagVersion found_version = *version;
-   tagfile = file;
 
    result = file->OpenBlock(tag, &found_version);
    if (!VersionNumsEqual(&found_version,version))
@@ -99,20 +92,21 @@ static void AnimTextureSave(msgDatabaseData *data)
 {
    int len,val;
    cTexturePatchTable::cIter iter;
+   const cTagFileMover movefunc(data->save);
 
    // dump the contents of the hashtable out to disk
    if (setup_tagfile(data->save, &TexturePatchTag,
                      &TexturePatchVersion))
    {
       len = gTexturePatchTable.nElems();
-      movefunc((void *)&len, sizeof(int), 1);
+      movefunc(&len, sizeof(int), 1);
       iter = gTexturePatchTable.Iter();
       while (!iter.Done())
       {
          val = iter.Key();
-         movefunc((void *)&val, sizeof(int), 1);
+         movefunc(&val, sizeof(int), 1);
          val = iter.Value();
-         movefunc((void *)&val, sizeof(int), 1);
+         movefunc(&val, sizeof(int), 1);
 
          iter.Next();
       }
@@ -154,16 +148,17 @@ static void AnimTextureLoad(msgDatabaseData *data)
 {
    int len, val, key;
    int i;
+   const cTagFileMover movefunc(data->load);
 
    // read back in the patch table
    if (setup_tagfile(data->load, &TexturePatchTag,
                      &TexturePatchVersion))
    {
-      movefunc((void *)&len, sizeof(int), 1);
+      movefunc(&len, sizeof(int), 1);
       for (i=0; i < len; i++)
       {
-         movefunc((void *)&key, sizeof(int), 1);
-         movefunc((void *)&val, sizeof(int), 1);
+         movefunc(&key, sizeof(int), 1);
+         movefunc(&val, sizeof(int), 1);
          gTexturePatchTable.Set(key,val);
       }
       cleanup_tagfile(data->load);

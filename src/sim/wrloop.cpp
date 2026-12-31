@@ -161,8 +161,6 @@ typedef struct _StateRecord
 // DATABASE MESSAGE HANDLER
 //
 
-typedef void (*PortalReadWrite) (void *buf, size_t elsize, size_t nelem);
-
 // WRRGB stores two obsolete pointer fields as 32-bit zero placeholders.
 // Keep the mission format fixed while allowing the live pointers to follow
 // the native architecture.
@@ -364,27 +362,27 @@ void SpewAllCells(void)
 ulong ReadWriteNonPtrPortalCell(PortalReadWrite func, PortalCell *p)
 {
    ulong retval = 0; 
-   (*func)(&(p->num_vertices),     sizeof(uchar), 1);
-   (*func)(&(p->num_polys),        sizeof(uchar), 1);
-   (*func)(&(p->num_render_polys), sizeof(uchar), 1);
-   (*func)(&(p->num_portal_polys), sizeof(uchar), 1);
+   func(&(p->num_vertices),     sizeof(uchar), 1);
+   func(&(p->num_polys),        sizeof(uchar), 1);
+   func(&(p->num_render_polys), sizeof(uchar), 1);
+   func(&(p->num_portal_polys), sizeof(uchar), 1);
    retval += 4*sizeof(uchar); 
    
-   (*func)(&(p->num_planes), sizeof(uchar), 1);
-   (*func)(&(p->medium),     sizeof(uchar), 1);
-   (*func)(&(p->flags),      sizeof(uchar), 1);
+   func(&(p->num_planes), sizeof(uchar), 1);
+   func(&(p->medium),     sizeof(uchar), 1);
+   func(&(p->flags),      sizeof(uchar), 1);
    retval += 3* sizeof(uchar); 
    
-   (*func)(&(p->portal_vertex_list), sizeof(int), 1);
+   func(&(p->portal_vertex_list), sizeof(int), 1);
    retval += sizeof(int); 
    
-   (*func)(&(p->num_vlist), sizeof(ushort), 1);
-   (*func)(&(p->num_anim_lights), sizeof(uchar), 1);
-   (*func)(&(p->motion_index), sizeof(uchar), 1);
+   func(&(p->num_vlist), sizeof(ushort), 1);
+   func(&(p->num_anim_lights), sizeof(uchar), 1);
+   func(&(p->motion_index), sizeof(uchar), 1);
    retval += sizeof(ushort)+2*sizeof(uchar); 
 
-   (*func)(&(p->sphere_center), sizeof(Vertex), 1);
-   (*func)(&(p->sphere_radius), sizeof(mxs_real), 1);
+   func(&(p->sphere_center), sizeof(Vertex), 1);
+   func(&(p->sphere_radius), sizeof(mxs_real), 1);
    retval += sizeof(Vertex) + sizeof(mxs_real) ;
 
    return retval; 
@@ -393,18 +391,18 @@ ulong ReadWriteNonPtrPortalCell(PortalReadWrite func, PortalCell *p)
 #if 0
 ulong WriteCachedVector(PortalReadWrite func, CachedVector *cv)
 {
-   (*func)(&(cv->raw), sizeof(Vector), 1);
+   func(&(cv->raw), sizeof(Vector), 1);
    return sizeof(CachedVector); 
-//   (*func)(cv->cached, sizeof(CachedData), 1);
+//   func(cv->cached, sizeof(CachedData), 1);
 }
 
 void ReadAndAllocCachedVector(PortalReadWrite func, CachedVector **cv)
 {
    *cv = (CachedVector*) wrAlloc(sizeof(CachedVector));
-   (*func)(&((**cv).raw), sizeof(Vector), 1);
+   func(&((**cv).raw), sizeof(Vector), 1);
    
 //   (**cv).cached = (st_CachedData*) DoMalloc(sizeof(CachedData));
-//   (*func)((**cv).cached, sizeof(CachedData), 1);
+//   func((**cv).cached, sizeof(CachedData), 1);
 }
 #endif
 
@@ -507,7 +505,7 @@ ulong WriteWR(PortalReadWrite func, BOOL extended = FALSE)
    //SpewAllCells();
    
    // write the number of portal cells to be written
-   (*func)(&wr_num_cells, sizeof(int), 1);
+   func(&wr_num_cells, sizeof(int), 1);
 
    for (ci = 0; ci < wr_num_cells; ci++)
    {
@@ -518,11 +516,11 @@ ulong WriteWR(PortalReadWrite func, BOOL extended = FALSE)
       alloced_bytes_written += sizeof(*p); 
 
       // write the vpool
-      (*func)(p->vpool, sizeof(Vertex), p->num_vertices);
+      func(p->vpool, sizeof(Vertex), p->num_vertices);
       alloced_bytes_written += sizeof(Vertex)*p->num_vertices; 
       
       // write the poly_list
-      (*func)(p->poly_list, sizeof(PortalPolygonCore), p->num_polys);
+      func(p->poly_list, sizeof(PortalPolygonCore), p->num_polys);
       alloced_bytes_written += sizeof(PortalPolygonCore)*p->num_polys; 
       
       // Keep the disk record independent of the widened live structure.
@@ -543,7 +541,7 @@ ulong WriteWR(PortalReadWrite func, BOOL extended = FALSE)
             diskRender.cached_surface = 0;
             diskRender.texture_mag = p->render_list[i].texture_mag;
             diskRender.center = p->render_list[i].center;
-            (*func)(&diskRender, sizeof(diskRender), 1);
+            func(&diskRender, sizeof(diskRender), 1);
          }
          else
          {
@@ -565,7 +563,7 @@ ulong WriteWR(PortalReadWrite func, BOOL extended = FALSE)
             diskRender.cached_surface = 0;
             diskRender.texture_mag = p->render_list[i].texture_mag;
             diskRender.center = p->render_list[i].center;
-            (*func)(&diskRender, sizeof(diskRender), 1);
+            func(&diskRender, sizeof(diskRender), 1);
          }
       }
       alloced_bytes_written += (extended ? sizeof(sWRExtRenderInfoDisk)
@@ -577,16 +575,16 @@ ulong WriteWR(PortalReadWrite func, BOOL extended = FALSE)
       voff = 0;
       for (pi = 0; pi < p->num_polys; ++pi)
          voff += p->poly_list[pi].num_vertices;
-      (*func)(&voff, sizeof(int), 1);
-      (*func)(p->vertex_list, sizeof(uchar), voff);
+      func(&voff, sizeof(int), 1);
+      func(p->vertex_list, sizeof(uchar), voff);
       alloced_bytes_written += sizeof(uchar)*voff; 
       
       // write the plane_list
-      (*func)(p->plane_list, sizeof(PortalPlane), p->num_planes);
+      func(p->plane_list, sizeof(PortalPlane), p->num_planes);
       alloced_bytes_written += sizeof(PortalPlane)*p->num_planes; 
 
       if (p->num_anim_lights)
-         (*func)(p->anim_light_index_list, sizeof(ushort), p->num_anim_lights);
+         func(p->anim_light_index_list, sizeof(ushort), p->num_anim_lights);
       alloced_bytes_written += sizeof(ushort)*p->num_anim_lights;
 
       // write the light_list and the sub field bits parameter
@@ -605,9 +603,9 @@ ulong WriteWR(PortalReadWrite func, BOOL extended = FALSE)
          templist.data = 0;
          templist.dynamic_light = 0;
          templist.anim_light_bitmask = p->light_list[i].anim_light_bitmask;
-         (*func)(&templist,sizeof(templist),1);
+         func(&templist,sizeof(templist),1);
       }
-      //(*func)(p->light_list, sizeof(PortalLightMap), p->num_render_polys);
+      //func(p->light_list, sizeof(PortalLightMap), p->num_render_polys);
       alloced_bytes_written += sizeof(PortalLightMap) * p->num_render_polys;
       for (i = 0; i < p->num_render_polys; i++)
       {
@@ -650,7 +648,7 @@ ulong WriteWR(PortalReadWrite func, BOOL extended = FALSE)
                }
                pixels[pixel] = blue | (green << 8) | (red << 16);
             }
-            (*func)(pixels,sizeof(uint32),lightmap_entries);
+            func(pixels,sizeof(uint32),lightmap_entries);
             delete [] pixels;
          }
          else
@@ -661,12 +659,12 @@ ulong WriteWR(PortalReadWrite func, BOOL extended = FALSE)
                ? packed : p->light_list[i].data;
             for (int pixel = 0; pixel < lightmap_entries; ++pixel)
                pixels[pixel] = LightmapToRGB555(source[pixel]);
-            (*func)(pixels,sizeof(ushort),lightmap_entries);
+            func(pixels,sizeof(ushort),lightmap_entries);
             delete [] pixels;
 #else
             const LightmapEntry* source = extended
                ? packed : p->light_list[i].data;
-            (*func)((void*)source,sizeof(LightmapEntry),lightmap_entries);
+            func(source,sizeof(LightmapEntry),lightmap_entries);
 #endif
          }
          delete [] packed;
@@ -679,8 +677,8 @@ ulong WriteWR(PortalReadWrite func, BOOL extended = FALSE)
       num_light_indices = p->light_indices[0]+1;
       if (num_light_indices>1024)
          mprintf("ummm, dont take this the wrong way, but cell %d has %d light idx\n",ci,num_light_indices);
-      (*func)(&num_light_indices, sizeof(int), 1);
-      (*func)(p->light_indices, sizeof(ushort), num_light_indices);
+      func(&num_light_indices, sizeof(int), 1);
+      func(p->light_indices, sizeof(ushort), num_light_indices);
       // a little silly to write out the first field twice, oh well
       alloced_bytes_written += sizeof(ushort) * (num_light_indices);
 
@@ -704,7 +702,7 @@ void ReadWR(PortalReadWrite func)
    PortalCell     *p;
 
    // read the number of portal cells to be read
-   (*func)(&wr_num_cells, sizeof(int), 1);
+   func(&wr_num_cells, sizeof(int), 1);
 
    if (wr_num_cells < 0 || wr_num_cells > MAX_REGIONS)
    {
@@ -734,11 +732,11 @@ void ReadWR(PortalReadWrite func)
 
       // alloc and read the vpool      
       p->vpool = (Vertex*) wrAlloc(sizeof(Vertex) * p->num_vertices);
-      (*func)(p->vpool, sizeof(Vertex), p->num_vertices);
+      func(p->vpool, sizeof(Vertex), p->num_vertices);
       
       // alloc and read the poly_list
       p->poly_list = (PortalPolygonCore*) wrAlloc(sizeof(PortalPolygonCore) * p->num_polys);
-      (*func)(p->poly_list, sizeof(PortalPolygonCore), p->num_polys);
+      func(p->poly_list, sizeof(PortalPolygonCore), p->num_polys);
 
       // alloc and read the render_list
       p->render_list = (PortalPolygonRenderInfo*) wrAlloc(sizeof(PortalPolygonRenderInfo)* p->num_render_polys);
@@ -749,7 +747,7 @@ void ReadWR(PortalReadWrite func)
          for (i = 0; i < p->num_render_polys; ++i)
          {
             sWRExtRenderInfoDisk diskRender;
-            (*func)(&diskRender, sizeof(diskRender), 1);
+            func(&diskRender, sizeof(diskRender), 1);
             p->render_list[i].tex_u = diskRender.tex_u;
             p->render_list[i].tex_v = diskRender.tex_v;
             // The native renderer consumes 12.4 fixed-point bases relative
@@ -779,7 +777,7 @@ void ReadWR(PortalReadWrite func)
          for (i = 0; i < p->num_render_polys; ++i)
          {
             sPortalPolygonRenderInfoDiskLegacy diskRender;
-            (*func)(&diskRender, sizeof(diskRender), 1);
+            func(&diskRender, sizeof(diskRender), 1);
             p->render_list[i].tex_u = diskRender.tex_u;
             p->render_list[i].tex_v = diskRender.tex_v;
             p->render_list[i].u_base = diskRender.u_base;
@@ -798,14 +796,14 @@ void ReadWR(PortalReadWrite func)
       p->portal_poly_list = p->poly_list + p->num_polys - p->num_portal_polys;
       
       // read the size of the vertex_list and then alloc and read the array
-      (*func)(&num_vertex_list, sizeof(int), 1);
+      func(&num_vertex_list, sizeof(int), 1);
       p->vertex_list = (uchar*) wrAlloc(sizeof(uchar) * num_vertex_list);
-      (*func)(p->vertex_list, sizeof(uchar), num_vertex_list);
+      func(p->vertex_list, sizeof(uchar), num_vertex_list);
       
       // alloc and read the plane_list, and then read in the 
       // cached vectors inside the plane_list
       p->plane_list = (PortalPlane*) wrAlloc(sizeof(PortalPlane) * p->num_planes);
-      (*func)(p->plane_list, sizeof(PortalPlane), p->num_planes);
+      func(p->plane_list, sizeof(PortalPlane), p->num_planes);
 
 #ifdef DEBUG
       g_pMalloc->PushCredit("WR Light Maps",0); 
@@ -815,7 +813,7 @@ void ReadWR(PortalReadWrite func)
       if (p->num_anim_lights) {
          p->anim_light_index_list
             = (ushort*) wrAlloc(sizeof(ushort) * p->num_anim_lights);
-         (*func)(p->anim_light_index_list, sizeof(ushort), p->num_anim_lights);
+         func(p->anim_light_index_list, sizeof(ushort), p->num_anim_lights);
       } else
          p->anim_light_index_list = NULL;
       
@@ -825,7 +823,7 @@ void ReadWR(PortalReadWrite func)
       for (i = 0; i < p->num_render_polys; ++i)
       {
          sPortalLightMapDisk diskLightMap;
-         (*func)(&diskLightMap, sizeof(diskLightMap), 1);
+         func(&diskLightMap, sizeof(diskLightMap), 1);
          p->light_list[i].base_u = diskLightMap.base_u;
          p->light_list[i].base_v = diskLightMap.base_v;
          p->light_list[i].pixel_row = diskLightMap.pixel_row;
@@ -857,7 +855,7 @@ void ReadWR(PortalReadWrite func)
          if (gReadScalarWorldRep)
          {
             uchar* scalar = new uchar[serializedEntries];
-            (*func)(scalar, 1, serializedEntries);
+            func(scalar, 1, serializedEntries);
             for (int pixel = 0; pixel < serializedEntries; ++pixel)
             {
 #ifdef RGB_LIGHTING
@@ -873,7 +871,7 @@ void ReadWR(PortalReadWrite func)
          else if (gReadExtendedWorldRep && gExtendedLightmapFormat != 0)
          {
             uint32* extended = new uint32[serializedEntries];
-            (*func)(extended, sizeof(uint32), serializedEntries);
+            func(extended, sizeof(uint32), serializedEntries);
             for (int pixel = 0; pixel < serializedEntries; ++pixel)
             {
                uint32 value = extended[pixel];
@@ -908,12 +906,12 @@ void ReadWR(PortalReadWrite func)
          {
 #ifdef RGB_LIGHTING
             ushort* pixels = new ushort[serializedEntries];
-            (*func)(pixels,sizeof(ushort),serializedEntries);
+            func(pixels,sizeof(ushort),serializedEntries);
             for (int pixel = 0; pixel < serializedEntries; ++pixel)
                packed[pixel] = LightmapFromRGB555(pixels[pixel]);
             delete [] pixels;
 #else
-            (*func)(packed,sizeof(LightmapEntry),serializedEntries);
+            func(packed,sizeof(LightmapEntry),serializedEntries);
 #endif
          }
 
@@ -932,9 +930,9 @@ void ReadWR(PortalReadWrite func)
       }
       
       // DoMalloc and read the light_indices
-      (*func)(&num_light_indices, sizeof(int), 1);
+      func(&num_light_indices, sizeof(int), 1);
       p->light_indices = (ushort*) wrAlloc(sizeof(ushort) * num_light_indices);
-      (*func)(p->light_indices, sizeof(ushort), num_light_indices);
+      func(p->light_indices, sizeof(ushort), num_light_indices);
 
       // pointers in the struct which are not being read from disk yet....
       /////////////////////////////////////////////////////////////////////
@@ -972,7 +970,7 @@ void ReadWR(PortalReadWrite func)
 //////////////////////////////////////////////////
 // light save/load stuff -- anim light scripts are next
 
-typedef void (*LightReadWrite) (void *buf, size_t elsize, size_t nelem);
+typedef cTagFileMover LightReadWrite;
 
 #include <mlight.h>
 
@@ -1001,8 +999,8 @@ void ReadWriteLight(LightReadWrite func, BOOL reading)
       storedNumDyn = storedNumDyn > LEGACY_LIGHT_SLOTS - storedNumLight
                    ? LEGACY_LIGHT_SLOTS - storedNumLight : storedNumDyn;
    }
-   (*func)(&storedNumLight, sizeof(int), 1);
-   (*func)(&storedNumDyn, sizeof(int), 1);
+   func(&storedNumLight, sizeof(int), 1);
+   func(&storedNumDyn, sizeof(int), 1);
    if (reading)
    {
       if (storedNumLight < 0 || storedNumDyn < 0)
@@ -1021,7 +1019,7 @@ void ReadWriteLight(LightReadWrite func, BOOL reading)
    if (gReadScalarWorldRep)
    {
       sScalarMultiLightDisk* scalar = new sScalarMultiLightDisk[LEGACY_LIGHT_SLOTS];
-      (*func)(scalar, sizeof(*scalar), LEGACY_LIGHT_SLOTS);
+      func(scalar, sizeof(*scalar), LEGACY_LIGHT_SLOTS);
       for (int i = 0; i < LEGACY_LIGHT_SLOTS; ++i)
       {
          light_data[i].loc = scalar[i].loc;
@@ -1036,7 +1034,7 @@ void ReadWriteLight(LightReadWrite func, BOOL reading)
       delete [] scalar;
 
       scalar = new sScalarMultiLightDisk[32];
-      (*func)(scalar, sizeof(*scalar), 32);
+      func(scalar, sizeof(*scalar), 32);
       for (int i = 0; i < 32; ++i)
       {
          light_this[i].loc = scalar[i].loc;
@@ -1055,11 +1053,11 @@ void ReadWriteLight(LightReadWrite func, BOOL reading)
       mls_multi_light* legacy = new mls_multi_light[LEGACY_LIGHT_SLOTS];
       if (!reading)
          memcpy(legacy, light_data, sizeof(*legacy) * LEGACY_LIGHT_SLOTS);
-      (*func)(legacy, sizeof(*legacy), LEGACY_LIGHT_SLOTS);
+      func(legacy, sizeof(*legacy), LEGACY_LIGHT_SLOTS);
       if (reading)
          memcpy(light_data, legacy, sizeof(*legacy) * LEGACY_LIGHT_SLOTS);
       delete [] legacy;
-      (*func)(light_this, sizeof(mls_multi_light), 32);
+      func(light_this, sizeof(mls_multi_light), 32);
    }
 
    // mappings from animated lights to cells
@@ -1070,7 +1068,7 @@ void ReadWriteLight(LightReadWrite func, BOOL reading)
                "writing %d\n", storedPairings, LEGACY_ANIM_LIGHT_TO_CELLS));
       storedPairings = LEGACY_ANIM_LIGHT_TO_CELLS;
    }
-   (*func)(&storedPairings, sizeof(int), 1);
+   func(&storedPairings, sizeof(int), 1);
    if (reading)
    {
       if (storedPairings < 0 || storedPairings > 1048576)
@@ -1081,19 +1079,19 @@ void ReadWriteLight(LightReadWrite func, BOOL reading)
       }
       g_iCurAnimLightToCell = storedPairings > MAX_ANIM_LIGHT_TO_CELLS
                            ? MAX_ANIM_LIGHT_TO_CELLS : storedPairings;
-      (*func)(&g_aAnimLightToCell[0], sizeof(sAnimLightToCell),
+      func(&g_aAnimLightToCell[0], sizeof(sAnimLightToCell),
               g_iCurAnimLightToCell);
       int remaining = storedPairings - g_iCurAnimLightToCell;
       sAnimLightToCell discard[256];
       while (remaining > 0)
       {
          int count = remaining > 256 ? 256 : remaining;
-         (*func)(discard, sizeof(discard[0]), count);
+         func(discard, sizeof(discard[0]), count);
          remaining -= count;
       }
    }
    else
-      (*func)(&g_aAnimLightToCell[0], sizeof(sAnimLightToCell), storedPairings);
+      func(&g_aAnimLightToCell[0], sizeof(sAnimLightToCell), storedPairings);
 }
 
 // WREXT stores one weather byte per cell, followed by only the used static
@@ -1104,10 +1102,10 @@ void ReadWriteWRExtLight(LightReadWrite func, BOOL reading)
    int staticLights = reading ? 0 : num_light;
    int dynamicLights = reading ? 0 : num_dyn;
    int animatedCount = reading ? 0 : g_iCurAnimLightToCell;
-   (*func)(gExtendedCellZones, sizeof(uchar), wr_num_cells);
+   func(gExtendedCellZones, sizeof(uchar), wr_num_cells);
 
-   (*func)(&staticLights, sizeof(int), 1);
-   (*func)(&dynamicLights, sizeof(int), 1);
+   func(&staticLights, sizeof(int), 1);
+   func(&dynamicLights, sizeof(int), 1);
    if (staticLights < 0 || dynamicLights < 0 ||
        staticLights + dynamicLights > 1048576)
    {
@@ -1132,13 +1130,13 @@ void ReadWriteWRExtLight(LightReadWrite func, BOOL reading)
       mls_multi_light light = {};
       if (!reading && i < MAX_STATIC)
          light = light_data[i];
-      (*func)(&light, sizeof(light), 1);
+      func(&light, sizeof(light), 1);
       if (reading && i < MAX_STATIC)
          light_data[i] = light;
    }
-   (*func)(light_this, sizeof(mls_multi_light), 32);
+   func(light_this, sizeof(mls_multi_light), 32);
 
-   (*func)(&animatedCount, sizeof(int), 1);
+   func(&animatedCount, sizeof(int), 1);
    if (animatedCount < 0 || animatedCount > 1048576)
    {
       Warning(("Invalid WREXT animated-light/cell count %d\n", animatedCount));
@@ -1155,7 +1153,7 @@ void ReadWriteWRExtLight(LightReadWrite func, BOOL reading)
       sAnimLightToCell entry = {};
       if (!reading && i < MAX_ANIM_LIGHT_TO_CELLS)
          entry = g_aAnimLightToCell[i];
-      (*func)(&entry, sizeof(entry), 1);
+      func(&entry, sizeof(entry), 1);
       if (reading && i < MAX_ANIM_LIGHT_TO_CELLS)
          g_aAnimLightToCell[i] = entry;
    }
@@ -1173,12 +1171,12 @@ static float gWaterProjectionThreshold = 0.005f;
 
 static void ReadWriteWaterMotion(PortalReadWrite func, BOOL readExtended)
 {
-   (*func)(portal_cell_motion,
+   func(portal_cell_motion,
            sizeof(portal_cell_motion[0]), MAX_CELL_MOTION);
-   (*func)(g_aMedMoCellMotion,
+   func(g_aMedMoCellMotion,
            sizeof(g_aMedMoCellMotion[0]), MAX_CELL_MOTION);
    if (readExtended)
-      (*func)(&gWaterProjectionThreshold,
+      func(&gWaterProjectionThreshold,
               sizeof(gWaterProjectionThreshold), 1);
 }
 
@@ -1208,8 +1206,8 @@ static void ClearWaterMotion()
 
 static void ReadWriteFog(PortalReadWrite func)
 {
-   (*func)(portal_fog_color, sizeof(portal_fog_color), 1);
-   (*func)(&portal_fog_dist, sizeof(portal_fog_dist), 1);
+   func(portal_fog_color, sizeof(portal_fog_color), 1);
+   func(&portal_fog_dist, sizeof(portal_fog_dist), 1);
 }
 
 static void ClearFog()
@@ -1227,11 +1225,14 @@ static void ClearFog()
 //////////////////////////////////////////////////
 // Tag File Stuff
 
+#ifdef EDITOR
+// for the brush database, which is written in C
 static ITagFile* tagfile = NULL;
 static void movefunc(void *buf, size_t elsize, size_t nelem)
 {
-   ITagFile_Move(tagfile,(char*)buf,(int)(elsize*nelem));
+   tagfile->Move((char*)buf,(int)(elsize*nelem));
 }
+#endif
 
 enum eMinorVersions
 {
@@ -1258,7 +1259,6 @@ static BOOL setup_tagfile(ITagFile* file, TagFileTag *tag,
    TagVersion maxRead = newest ? *newest : *version;
    if (file->OpenMode() == kTagOpenRead)
       *version = maxRead;
-   tagfile = file;
 
    result = file->OpenBlock(tag, version);
    if (SUCCEEDED(result) &&
@@ -1345,7 +1345,7 @@ static void water_db_message(DispatchData* msg)
             {
                const BOOL extended =
                   VersionNumsCompare(&v,&ReadWaterMotionVersion) == 0;
-               ReadWriteWaterMotion(movefunc,extended);
+               ReadWriteWaterMotion(data.save,extended);
                if (extended && data.save->OpenMode() == kTagOpenRead)
                   dbCompatibilityRewriteTag(&WaterMotionTag,
                      "0.2 fully decoded; source version is writable");
@@ -1423,20 +1423,20 @@ static void db_message(DispatchData* msg)
                         }
                         int headerSize = 20;
                         ulong size = 0;
-                        file->Write((char*)&headerSize,sizeof(headerSize));
-                        file->Write((char*)&gExtendedHeaderVersion,
+                        file->Write(&headerSize,sizeof(headerSize));
+                        file->Write(&gExtendedHeaderVersion,
                                     sizeof(gExtendedHeaderVersion));
-                        file->Write((char*)&gExtendedHeaderFlags,
+                        file->Write(&gExtendedHeaderFlags,
                                     sizeof(gExtendedHeaderFlags));
-                        file->Write((char*)&gExtendedLightmapFormat,
+                        file->Write(&gExtendedLightmapFormat,
                                     sizeof(gExtendedLightmapFormat));
-                        file->Write((char*)&gExtendedLightmapScale,
+                        file->Write(&gExtendedLightmapScale,
                                     sizeof(gExtendedLightmapScale));
-                        file->Write((char*)&size,sizeof(size));
-                        size = WriteWR(movefunc,TRUE);
-                        ReadWriteWRExtLight(movefunc,FALSE);
+                        file->Write(&size,sizeof(size));
+                        size = WriteWR(file,TRUE);
+                        ReadWriteWRExtLight(file,FALSE);
                         file->Seek(headerSize,kTagSeekFromStart);
-                        file->Write((char*)&size,sizeof(size));
+                        file->Write(&size,sizeof(size));
                         cleanup_tagfile(data.save);
                      }
                   }
@@ -1447,14 +1447,15 @@ static void db_message(DispatchData* msg)
                   if (setup_tagfile(file, &WrTag, &v,&AcceptWrVersion))
                   {
                      ulong size = 0;
-                     file->Write((char*)&size,sizeof(size));
-                     size = WriteWR(movefunc);
-                     ReadWriteLight(movefunc, FALSE);
+                     file->Write(&size,sizeof(size));
+                     size = WriteWR(file);
+                     ReadWriteLight(file, FALSE);
 #ifdef EDITOR
+                     tagfile = file;
                      save_csg_internal_database(movefunc);
 #endif 
                      file->Seek(0,kTagSeekFromStart);
-                     file->Write((char*)&size,sizeof(size));
+                     file->Write(&size,sizeof(size));
                      cleanup_tagfile(data.save);
                   }
                }
@@ -1463,7 +1464,7 @@ static void db_message(DispatchData* msg)
             TagVersion v = FogVersion;
             if (setup_tagfile(data.save, &FogTag, &v, &AcceptFogVersion))
             {
-               ReadWriteFog(movefunc);
+               ReadWriteFog(data.save);
                cleanup_tagfile(data.save);
             }
 
@@ -1504,13 +1505,13 @@ static void db_message(DispatchData* msg)
                if (gReadExtendedWorldRep)
                {
                   int headerSize = 0;
-                  file->Read((char*)&headerSize, sizeof(headerSize));
-                  file->Read((char*)&gExtendedHeaderVersion,
+                  file->Read(&headerSize, sizeof(headerSize));
+                  file->Read(&gExtendedHeaderVersion,
                              sizeof(gExtendedHeaderVersion));
-                  file->Read((char*)&gExtendedHeaderFlags,
+                  file->Read(&gExtendedHeaderFlags,
                              sizeof(gExtendedHeaderFlags));
-                  file->Read((char*)&gExtendedLightmapFormat, sizeof(gExtendedLightmapFormat));
-                  file->Read((char*)&gExtendedLightmapScale, sizeof(gExtendedLightmapScale));
+                  file->Read(&gExtendedLightmapFormat, sizeof(gExtendedLightmapFormat));
+                  file->Read(&gExtendedLightmapScale, sizeof(gExtendedLightmapScale));
                   portal_worldrep_texture_scale = gExtendedLightmapScale > 0
                      ? (float)gExtendedLightmapScale
                      : (gExtendedLightmapScale < 0
@@ -1527,23 +1528,24 @@ static void db_message(DispatchData* msg)
                      file->Seek(headerSize - 20, kTagSeekFromHere);
                }
                if (v.minor >= kSizeHeader)
-                  file->Read((char*)&size,sizeof(size)); 
+                  file->Read(&size,sizeof(size)); 
                else 
                   size = file->BlockSize(&WrTag);
 
                AllocMemBuf(size); 
 
                // load the world rep
-               ReadWR(movefunc);
+               ReadWR(file);
 
                // load the light stuff
                if (gReadExtendedWorldRep)
-                  ReadWriteWRExtLight(movefunc,TRUE);
+                  ReadWriteWRExtLight(file,TRUE);
                else
-                  ReadWriteLight(movefunc, TRUE);
+                  ReadWriteLight(file, TRUE);
 
                // load the csg editting type stuff
 #ifdef EDITOR
+               tagfile = file;
                if (gReadExtendedWorldRep)
                   initialize_csg_internal_database_from_world();
                else
@@ -1562,7 +1564,7 @@ static void db_message(DispatchData* msg)
             v = FogVersion;
             if (setup_tagfile(data.load, &FogTag, &v, &AcceptFogVersion))
             {
-               ReadWriteFog(movefunc);
+               ReadWriteFog(data.load);
                cleanup_tagfile(data.load);
             }
 

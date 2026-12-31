@@ -75,24 +75,24 @@ cPhysOBBModel::cPhysOBBModel(PhysReadWrite func) : cPhysModel(func)
 {
    // Load OBB-model specific stuff
    if (g_PhysVersion >= 24)
-      func((void *)&m_Offset, sizeof(mxs_vector), 1);
+      func(&m_Offset, sizeof(mxs_vector), 1);
    else
       mx_zero_vec(&m_Offset);
 
-   func((void *)&m_EdgeLen, sizeof(mxs_vector), 1);
+   func(&m_EdgeLen, sizeof(mxs_vector), 1);
 
    if (g_PhysVersion >= 16)
-      func((void *)&m_EdgeTrigger, sizeof(BOOL), 1);
+      func(&m_EdgeTrigger, sizeof(BOOL), 1);
    else
       m_EdgeTrigger = FALSE;
 
    if (g_PhysVersion >= 20)
-      func((void *)&m_ClimbableSides, sizeof(int), 1);
+      func(&m_ClimbableSides, sizeof(int), 1);
    else
       m_ClimbableSides = 0;
 
    if (g_PhysVersion >= 32)
-      func((void *)&m_PoreSize, sizeof(mxs_real),1);
+      func(&m_PoreSize, sizeof(mxs_real),1);
    else
       m_PoreSize = 0.0;
 
@@ -125,13 +125,13 @@ void cPhysOBBModel::Write(PhysReadWrite func) const
    cPhysModel::Write(func);
 
    // Write OBB-model specific stuff 
-   func((void *)&m_Offset, sizeof(mxs_vector), 1);
-   func((void *)&m_EdgeLen, sizeof(mxs_vector), 1);
+   func(&m_Offset, sizeof(mxs_vector), 1);
+   func(&m_EdgeLen, sizeof(mxs_vector), 1);
 
-   func((void *)&m_EdgeTrigger, sizeof(BOOL), 1);
+   func(&m_EdgeTrigger, sizeof(BOOL), 1);
 
-   func((void *)&m_ClimbableSides, sizeof(int), 1);
-   func((void *)&m_PoreSize, sizeof(mxs_real), 1);
+   func(&m_ClimbableSides, sizeof(int), 1);
+   func(&m_PoreSize, sizeof(mxs_real), 1);
 }
 
 ///////////////////////////////////////

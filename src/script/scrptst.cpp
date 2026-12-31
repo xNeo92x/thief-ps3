@@ -45,7 +45,7 @@ static TagVersion g_TagVersion = { 1, 2 };
 static int SaveLoadTagFile(void *pContext, void *pBuff, size_t size)
 {
    ITagFile *pTag = (ITagFile *) pContext;
-   return ITagFile_Move(pTag, (char *)pBuff, (int)size);
+   return pTag->Move((char *)pBuff, (int)size);
 }
 
 
@@ -55,7 +55,7 @@ void ScriptStateSave(ITagFile *pFile)
 
    if (result == S_OK) {
       AutoAppIPtr(ScriptMan);
-      pScriptMan->SaveLoad(SaveLoadTagFile, pFile, FALSE);
+      pScriptMan->SaveLoad(cDiskContextMover::Writer(SaveLoadTagFile), pFile, FALSE);
 
       ITagFile_CloseBlock(pFile);
    }
@@ -71,7 +71,7 @@ void ScriptStateLoad(ITagFile *pFile)
     && found_version.major == g_TagVersion.major
     && found_version.minor == g_TagVersion.minor) {
       AutoAppIPtr(ScriptMan);
-      pScriptMan->SaveLoad(SaveLoadTagFile, pFile, TRUE);
+      pScriptMan->SaveLoad(cDiskContextMover::Reader(SaveLoadTagFile), pFile, TRUE);
 
       ITagFile_CloseBlock(pFile);
    }

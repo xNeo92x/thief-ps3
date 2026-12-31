@@ -95,16 +95,6 @@ void AICloseTagBlock(ITagFile * pTagFile)
 
 ///////////////////////////////////////
 
-void AITagMoveRaw(ITagFile * pTagFile, void * pData, unsigned nBytes)
-{
-   AssertMsg(pData, "Attempting to save NULL data");
-   if (!pData)
-      return;
-   pTagFile->Move((char *)pData, nBytes);
-}
-
-///////////////////////////////////////
-
 void AITagMoveMultiParm(ITagFile * pTagFile, cMultiParm * pParm)
 {
    if (!AITagModeWrite(pTagFile))

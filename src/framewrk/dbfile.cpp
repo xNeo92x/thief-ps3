@@ -1025,7 +1025,7 @@ BOOL ReadMissionHeader(ITagFile *file, char *mapName, char *gamName)
 
    if (FAILED(ITagFile_OpenBlock(file, &mhTag, &v)))
       return FALSE;
-   ITagFile_Read(file,(char *)&mh, sizeof(mh));
+   file->Read(&mh, sizeof(mh));
    strcpy(mapName, mh.mapName);
    strcpy(gamName, mh.gamesysName);
    ITagFile_CloseBlock(file);
@@ -1046,7 +1046,7 @@ static BOOL write_file_type(ITagFile* file, edbFiletype Filetype)
    TagVersion v = dbTypeVersion;
    if (FAILED(file->OpenBlock(&dbTypeTag,&v)))
       return FALSE;
-   file->Write((char*)&Filetype,sizeof(Filetype));
+   file->Write(&Filetype,sizeof(Filetype));
    file->CloseBlock();
    return TRUE;
 }
@@ -1056,7 +1056,7 @@ static BOOL read_file_type(ITagFile* file, edbFiletype* Filetype)
    TagVersion v = dbTypeVersion;
    if (FAILED(file->OpenBlock(&dbTypeTag,&v)))
       return FALSE;
-   long bytesRead = file->Read((char*)Filetype,sizeof(*Filetype));
+   long bytesRead = file->Read(Filetype,sizeof(*Filetype));
    BOOL retval = bytesRead == sizeof(*Filetype);
    file->CloseBlock();
    if (!retval)

@@ -75,7 +75,7 @@ const sAIDefendPoint * AIGetDefendPoint(ObjID objId)
 BOOL AIInitDefendAbility(IAIManager *)
 {
    sRelationDesc     DefendPointDesc     = { "AIDefendObj", kRelationNetworkLocalOnly, 0, 0 };
-   sRelationDataDesc DefendPointDataDesc = { "sAIDefendPoint", sizeof(sAIDefendPoint), kRelationDataAutoCreate };
+   sRelationDataDesc DefendPointDataDesc = LINK_DATA_DESC_FLAGS(sAIDefendPoint, kRelationDataAutoCreate);
 
    StructDescRegister(&_g_AIDefendPointStructDesc);
 

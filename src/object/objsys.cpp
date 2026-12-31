@@ -720,10 +720,10 @@ void cObjectSystem::SaveActiveArray(ITagFile* file, eObjPartition partition)
          if (!IsObjSavePartition(i,partition))
             tempArray[ObjActiveIdx(i-gMinObjID)] &= ~ObjActiveMask(i-gMinObjID);
 
-      file->Move((char*)&gMinObjID,sizeof(gMinObjID));
-      file->Move((char*)&gMaxObjID,sizeof(gMaxObjID));
+      file->Move(&gMinObjID,sizeof(gMinObjID));
+      file->Move(&gMaxObjID,sizeof(gMaxObjID));
 
-      file->Move((char*)tempArray,ARRAY_SIZE());
+      file->Move(tempArray,ARRAY_SIZE());
 
       delete [] tempArray;
       file->CloseBlock();
@@ -741,8 +741,8 @@ HRESULT cObjectSystem::LoadActiveArray(ITagFile* file, eObjPartition partition)
       if (v.major >= MinMaxAddedVersion.major
           && v.minor >= MinMaxAddedVersion.minor)
       {
-         file->Move((char*)&minobj,sizeof(gMinObjID));
-         file->Move((char*)&maxobj,sizeof(gMaxObjID));
+         file->Move(&minobj,sizeof(gMinObjID));
+         file->Move(&maxobj,sizeof(gMaxObjID));
       }
 
       if (minobj < gMinObjID || maxobj > gMaxObjID)
@@ -764,7 +764,7 @@ HRESULT cObjectSystem::LoadActiveArray(ITagFile* file, eObjPartition partition)
       ubyte* tempArray = new uchar[sz];
 
       // Read in the array into tempArray, then OR the bits into ObjActiveArray.
-      file->Move((char*)tempArray,sz);
+      file->Move(tempArray,sz);
 
       int offset = (minobj - gMinObjID)/8;
 
@@ -874,12 +874,6 @@ static void unhide_transients(IBoolProperty* Transient)
 }
 
 ////////////////////////////////////////
-
-static ITagFile* tagfile = NULL;
-static BOOL movefunc(void* buf, int len)
-{
-   return ITagFile_Move(tagfile,(char*)buf,len) == len;
-}
 
 STDMETHODIMP cObjectSystem::DatabaseNotify(eObjNotifyMsg msg, ObjNotifyData raw)
 {

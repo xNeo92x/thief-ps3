@@ -113,7 +113,7 @@ BOOL cMpsMotion::Read(ITagFile *pFile)
       components=NULL;
    }
 
-   if (ITagFile_Read(pFile,(char *)&mot,sizeof(mot)) != sizeof(mot))
+   if (pFile->Read(&mot,sizeof(mot)) != sizeof(mot))
    {
       dbLoadReportFailure("motion-reader","Motion record is truncated");
       return FALSE;
@@ -153,7 +153,7 @@ BOOL cMpsMotion::Read(ITagFile *pFile)
    {
       components=(mps_comp_motion *) mp_alloc(sizeof(mps_comp_motion) * mot.num_components,__FILE__,__LINE__);
       if (!components ||
-          ITagFile_Read(pFile,(char *)components,(int)componentBytes) != (int)componentBytes)
+          pFile->Read(components,(int)componentBytes) != (int)componentBytes)
       {
          if (components)
             mp_free(components);
@@ -172,7 +172,7 @@ BOOL cMpsMotion::Read(ITagFile *pFile)
 	{
 	   flags=(mps_motion_flag *) mp_alloc(sizeof(mps_motion_flag) * mot.num_flags,__FILE__,__LINE__);
       if (!flags ||
-          ITagFile_Read(pFile,(char *)flags,(int)flagBytes) != (int)flagBytes)
+          pFile->Read(flags,(int)flagBytes) != (int)flagBytes)
       {
          if (flags)
             mp_free(flags);
@@ -203,9 +203,9 @@ void cMpsMotion::Write(ITagFile *pFile)
    mot.num_flags=num_flags;
    mot.ignored_flags=0;
    
-   ITagFile_Write(pFile,(char *)&mot,sizeof(mot));
-   ITagFile_Write(pFile,(char *)components,sizeof(*components)*num_components);
-   ITagFile_Write(pFile,(char *)flags,sizeof(*flags)*num_flags);
+   pFile->Write(&mot,sizeof(mot));
+   pFile->Write(components,sizeof(*components)*num_components);
+   pFile->Write(flags,sizeof(*flags)*num_flags);
 }
 
 
@@ -568,7 +568,7 @@ BOOL cMotionSet::Load(ITagFile *pFile)
    sMotStuff stuff;
 
    const long motStuffRemaining = pFile->TellFromEnd();
-   if (ITagFile_Read(pFile,(char *)&size,sizeof(size)) != sizeof(size) ||
+   if (pFile->Read(&size,sizeof(size)) != sizeof(size) ||
        size > 1048576 || motStuffRemaining < (long)sizeof(size) ||
        (uint64_t)size * sizeof(stuff) >
           (uint64_t)(motStuffRemaining - sizeof(size)))
@@ -579,7 +579,7 @@ BOOL cMotionSet::Load(ITagFile *pFile)
    m_MotStuffList.SetSize(size);
    for(i = 0; i < (int)size; i++)
    {
-      if (ITagFile_Read(pFile,(char *)&stuff,sizeof(stuff)) != sizeof(stuff))
+      if (pFile->Read(&stuff,sizeof(stuff)) != sizeof(stuff))
       {
          dbLoadReportFailure("motion-reader","Motion metadata array is truncated");
          return FALSE;
@@ -587,7 +587,7 @@ BOOL cMotionSet::Load(ITagFile *pFile)
       m_MotStuffList.SetItem(&stuff,i);
    }
 
-   if (ITagFile_Read(pFile,(char *)&size,sizeof(size)) != sizeof(size) ||
+   if (pFile->Read(&size,sizeof(size)) != sizeof(size) ||
        size > 1048576)
    {
       dbLoadReportFailure("motion-reader","Motion record count is invalid");
@@ -618,13 +618,13 @@ BOOL cMotionSet::Save(ITagFile *pFile)
    ulong size=m_MotStuffList.Size();
    int i;
 
-   ITagFile_Write(pFile,(char *)&size,sizeof(size));
+   pFile->Write(&size,sizeof(size));
    for(i = 0; i < (int)size; i++)
    {
-      ITagFile_Write(pFile,(char *)&m_MotStuffList[i],sizeof(m_MotStuffList[i]));
+      pFile->Write(&m_MotStuffList[i],sizeof(m_MotStuffList[i]));
    }
    size=m_cMoCapList.Size(); // this should always be same size as motstufflist.
-   ITagFile_Write(pFile,(char *)&size,sizeof(size));
+   pFile->Write(&size,sizeof(size));
    for(i = 0; i < (int)size; i++)
    {
       m_cMoCapList[i].Write(pFile);

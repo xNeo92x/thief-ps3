@@ -597,10 +597,10 @@ void SpeechLocalToGlobal(cTagDBKey *pKey)
    if (g_Domain.FindTagFlags(pKey->m_KeyType) & kTagFlagInt)
       g_Domain.TokensLocalToGlobal(&Remap, TRUE);
    else
-      for (int i = 0; i < 8 && pKey->m_aEnum[i] != kTagDBKeyEnumUnused; ++i) {
-         Remap.m_LocalValue = pKey->m_aEnum[i];
+      for (int i = 0; i < 8 && pKey->Enum(i) != kTagDBKeyEnumUnused; ++i) {
+         Remap.m_LocalValue = pKey->Enum(i);
          g_Domain.TokensLocalToGlobal(&Remap, FALSE);
-         pKey->m_aEnum[i] = Remap.m_GlobalValue;
+         pKey->Enum(i) = Remap.m_GlobalValue;
       }
 
    ConfigSpew(("SpeechSpew"),
@@ -624,10 +624,10 @@ void SpeechGlobalToLocal(cTagDBKey *pKey)
    if (g_Domain.FindTagFlags(Remap.m_LocalType) & kTagFlagInt)
       g_Domain.TokensGlobalToLocal(&Remap, TRUE);
    else
-      for (int i = 0; i < 8 && pKey->m_aEnum[i] != kTagDBKeyEnumUnused; ++i) {
-         Remap.m_GlobalValue = pKey->m_aEnum[i];
+      for (int i = 0; i < 8 && pKey->Enum(i) != kTagDBKeyEnumUnused; ++i) {
+         Remap.m_GlobalValue = pKey->Enum(i);
          g_Domain.TokensGlobalToLocal(&Remap, FALSE);
-         pKey->m_aEnum[i] = Remap.m_LocalValue;
+         pKey->Enum(i) = Remap.m_LocalValue;
       }
 
    pKey->m_KeyType = Remap.m_LocalType;
@@ -673,7 +673,7 @@ static void SpeechLoad(ITagFile *pFile)
 
       g_Domain.Load(pFile);
 
-      ITagFile_Read(pFile, (char *) &iTemp, sizeof(iTemp));
+      pFile->Read(&iTemp, sizeof(iTemp));
       g_VoiceList.SetSize(iTemp);
       for (i = 0; i < iTemp; ++i) {
          g_VoiceList[i] = new cSpeechVoice();
@@ -699,7 +699,7 @@ static void SpeechSave(ITagFile *pFile)
       g_Domain.Save(pFile);
 
       iTemp = g_VoiceList.Size();
-      ITagFile_Write(pFile, (char *) &iTemp, sizeof(iTemp));
+      pFile->Write(&iTemp, sizeof(iTemp));
       for (i = 0; i < iTemp; ++i)
          g_VoiceList[i]->Save(pFile);
    }

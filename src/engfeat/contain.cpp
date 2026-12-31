@@ -76,7 +76,7 @@ protected:
 // system initialization
 
 static sRelationDesc     contRelDesc     = { "Contains", };
-static sRelationDataDesc contRelDataDesc = { CONTAIN_SDESC_NAME , sizeof(int), kRelationDataAutoCreate };
+static sRelationDataDesc contRelDataDesc = { CONTAIN_SDESC_NAME , sizeof(int), kRelationDataAutoCreate, NULL, &DiskOrderAs<int> };
 
 static sFieldDesc contain_raw_fields = 
    { "ordinal", kFieldTypeInt, sizeof(int), 0, 0 };

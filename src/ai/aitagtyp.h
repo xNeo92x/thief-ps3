@@ -17,6 +17,7 @@
 #define __AITAGTYP_H
 
 #include <aitype.h>
+#include <tagfile.h>
 
 class cMultiParm;
 
@@ -92,7 +93,15 @@ void AICloseTagBlock(ITagFile *);
 
 ///////////////////////////////////////
 
-void AITagMoveRaw(ITagFile * pTagFile, void * pData, unsigned nBytes);
+template <class T>
+inline
+void AITagMoveRaw(ITagFile * pTagFile, T * pData, unsigned nBytes)
+{
+   AssertMsg(pData, "Attempting to save NULL data");
+   if (!pData)
+      return;
+   pTagFile->Move(pData, nBytes);
+}
 
 ///////////////////////////////////////
 
@@ -142,7 +151,7 @@ void AITagMoveString(ITagFile * pTagFile, cStr * pStr)
       len = pStr->GetLength();
       AITagMoveRaw(pTagFile, &len, sizeof(unsigned));
       if (len)
-         AITagMoveRaw(pTagFile, (void *)pStr->operator const char *(), len);
+         AITagMoveRaw(pTagFile, (char *)pStr->operator const char *(), len);
    }
    else
    {

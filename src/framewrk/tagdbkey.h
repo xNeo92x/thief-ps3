@@ -21,6 +21,7 @@
 
 
 #include <lgassert.h>
+#include <diskorder.h>
 
 #include <tagdbt.h>
 #include <tagdbin.h>
@@ -38,6 +39,18 @@ public:
    // This is TRUE if the given value is within our key's range,
    // inclusive.
    BOOL Match(const cTagDBInputTag *pTag) const;
+
+   // The i-th of the eight enum values. They share their place with the two
+   // integers, whose bytes are in the order of the machine, while files (and
+   // the order of the keys) count from the lowest byte.
+   tTagDBKeyEnum &Enum(int i) { return m_aEnum[i ^ kEnumOrder]; }
+   const tTagDBKeyEnum &Enum(int i) const { return m_aEnum[i ^ kEnumOrder]; }
+
+#ifdef DARK_BIG_ENDIAN
+   enum { kEnumOrder = 3 };
+#else
+   enum { kEnumOrder = 0 };
+#endif
 
    tTagDBKeyType m_KeyType;
 
@@ -70,17 +83,17 @@ inline cTagDBKey::cTagDBKey(tTagDBKeyType Type,
 
 
 // Apparently we can't initialize arrays using =.
-inline cTagDBKey::cTagDBKey(tTagDBKeyType Type, tTagDBKeyEnum Enum[8])
+inline cTagDBKey::cTagDBKey(tTagDBKeyType Type, tTagDBKeyEnum Values[8])
    : m_KeyType(Type)
 {
-   m_aEnum[0] = Enum[0];
-   m_aEnum[1] = Enum[1];
-   m_aEnum[2] = Enum[2];
-   m_aEnum[3] = Enum[3];
-   m_aEnum[4] = Enum[4];
-   m_aEnum[5] = Enum[5];
-   m_aEnum[6] = Enum[6];
-   m_aEnum[7] = Enum[7];
+   this->Enum(0) = Values[0];
+   this->Enum(1) = Values[1];
+   this->Enum(2) = Values[2];
+   this->Enum(3) = Values[3];
+   this->Enum(4) = Values[4];
+   this->Enum(5) = Values[5];
+   this->Enum(6) = Values[6];
+   this->Enum(7) = Values[7];
 }
 
 
@@ -110,6 +123,13 @@ inline BOOL cTagDBKey::operator == (const cTagDBKey &rhs) const
       return TRUE;
 
    return FALSE;
+}
+
+
+// Three 32-bit values in files.
+inline void DiskOrderFields(cTagDBKey &key, int)
+{
+   DiskOrder32(&key, sizeof(cTagDBKey) / 4);
 }
 
 #endif // ~_TAGDBKEY_H_

@@ -1,4 +1,5 @@
 #include <storezip.h>
+#include <diskorder.h>
 #include <pathutil.h>
 #include <filespec.h>
 #include <zipstrm.h>
@@ -688,12 +689,14 @@ cZipStorage::cZipStorage(IStore* pParent, IStoreStream* pZipStream, const char* 
 	sDirEndRecord EndRecord{};
 
 	m_pZipStream->Read(sizeof(sDirEndRecord), reinterpret_cast<char*>(&EndRecord));
+	DiskOrder(&EndRecord);
 	m_pZipStream->SetPos(EndRecord.DirOffset);
 
 	for (auto nRecordsLeft = EndRecord.NumEntries; nRecordsLeft; --nRecordsLeft)
 	{
 		sDirFileRecord dirRecord{};
 		m_pZipStream->Read(sizeof(sDirFileRecord), reinterpret_cast<char*>(&dirRecord));
+		DiskOrder(&dirRecord);
 
 		if (dirRecord.Signature != 0x02014b50) // Central directory file header signature
 			CriticalMsg("Zip directory record with bad signature!");
@@ -785,6 +788,7 @@ IStoreStream* cZipStorage::ReadyStreamAt(long nPos)
 
 	m_pZipStream->SetPos(nPos);
 	m_pZipStream->Read(sizeof(sLocalFileHeader), reinterpret_cast<char*>(&header));
+	DiskOrder(&header);
 
 	if (header.Signature != 0x04034b50) // Local file header signature ("PK\3\4") 
 		CriticalMsg("Zip file header with bad signature!");

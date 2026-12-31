@@ -336,6 +336,11 @@ static_assert(sizeof(sStimSrcPrePad) == 54,
               "legacy stimulus source records use a packed 54-byte layout");
 
 
+// All propagators use the shape and life bytes for 32-bit values only, so
+// the whole record is an array of them (see DiskOrder32 below).
+static_assert(sizeof(sStimSourceDesc) == 76,
+              "stimulus source records use a 76-byte layout");
+
 //
 // The data ops proper
 //
@@ -364,7 +369,9 @@ public:
       int len = 0;
 
       // write out the struct literally 
-      len += file->Write(desc,sizeof(*desc));
+      sStimSourceDesc disk = *desc;
+      DiskOrder32(&disk,sizeof(disk) / 4);
+      len += file->Write((const char*)&disk,sizeof(disk));
 
       // swizzle propagator into a name
       IPropagator* gator = Propagation->GetPropagator(desc->propagator);
@@ -392,7 +399,7 @@ public:
       if (version < kPaddingAdded)
       {
          memset(desc,0,sizeof(*desc)); 
-         len = file->Read(desc,sizeof(sStimSrcPrePad));
+         len = file->Read((char*)desc,sizeof(sStimSrcPrePad));
 
          if (len != sizeof(sStimSrcPrePad))
              goto fail; 
@@ -400,10 +407,11 @@ public:
       else
       {
          // read in the struct literally 
-         len = file->Read(desc,sizeof(*desc));
+         len = file->Read((char*)desc,sizeof(*desc));
          if (len != sizeof(*desc))
              goto fail; 
       }
+      DiskOrder32(desc,sizeof(*desc) / 4);
 
       // swizzle propagator into a name
       sPropagatorDesc gatordesc;

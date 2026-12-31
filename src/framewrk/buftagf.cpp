@@ -244,7 +244,14 @@ tHashSetKey BufTagFileTable::GetKey(tHashSetNode node) const
 
 ////////////////////////////////////////
 
-#define WRITE(file,x) Verify(vfwrite(&(x),sizeof(x),1,file) == 1)
+template<typename T>
+static void vfwrite_value(VFILE *file, const T& value)
+{
+   T copy = value;
+   DiskOrderBytes(&copy,sizeof(copy),kDiskWrite);
+   Verify(vfwrite(&copy,sizeof(copy),1,file) == 1);
+}
+#define WRITE(file,x) vfwrite_value(file,x)
 
 void BufTagFileTable::Write(VFILE* file)
 {
@@ -276,7 +283,10 @@ BufTagFileTable::~BufTagFileTable()
 template <typename T>
 static bool vfread_exact(VFILE *file, T& value)
 {
-   return vfread(&value,sizeof(value),1,file) == 1;
+   if (vfread(&value,sizeof(value),1,file) != 1)
+      return false;
+   DiskOrder(&value);
+   return true;
 }
 
 bool BufTagFileTable::Read(VFILE* file, uint64_t fileSize,
@@ -566,6 +576,7 @@ STDMETHODIMP BufTagFileWrite::OpenBlock(const TagFileTag* tag, TagVersion* versi
 
    SetCurBlock(tag);
 
+   DiskOrderBytes(&header,sizeof(header),kDiskWrite);
    int len = (int)vfwrite(&header,1,sizeof(header),file);
    if (len != sizeof(header))
    {
@@ -743,6 +754,7 @@ STDMETHODIMP BufTagFileRead::OpenBlock(const TagFileTag* tag, TagVersion* versio
       SetCurBlock(NULL);
       return E_FAIL;
    }
+   DiskOrder(&header);
    if (!DarkBufferHasNull(header.tag.label,sizeof(header.tag.label)) ||
        memcmp(&header.tag,&block->key,sizeof(header.tag)) != 0)
    {

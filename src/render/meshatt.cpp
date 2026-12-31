@@ -85,8 +85,6 @@ struct sOpsMeshAttach : public sMeshAttach
    }
 };
 
-namespace
-{
 #pragma pack(push, 1)
 struct sMeshAttachDisk
 {
@@ -98,7 +96,6 @@ struct sMeshAttachDisk
 
 static_assert(sizeof(sMeshAttachDisk) == 120,
               "Unexpected legacy mesh attachment record size");
-}
 
 class cMeshAttachOps : public cClassDataOps<sOpsMeshAttach>
 {
@@ -122,6 +119,7 @@ public:
    {
       char* bytes = new char[version];
       file->Read(bytes, version);
+      DiskOrderBytes((sMeshAttachDisk*)bytes, version, kDiskRead);
 
       if (!pdat->value)
          *pdat = New();

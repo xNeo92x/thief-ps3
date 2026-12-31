@@ -1228,11 +1228,6 @@ protected:
    }
 
    
-   static long move_func(void* buf, size_t sz, size_t n)
-   {
-   return gpLoading->mpMissionFile->Read((char*)buf,(int)(sz*n));
-   }
-
    void ReadMission(void)
    {
       if (!mpMissionFile)

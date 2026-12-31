@@ -32,7 +32,8 @@ static cGenericArrayPropertyStore* gDonorTypeStore = NULL;
 
 int ObjDonorType(ObjID obj)
 {
-   return (int)(intptr_t)(*gDonorTypeStore)[obj].value;
+   const sDatum datum = (*gDonorTypeStore)[obj];
+   return *(const int*)&datum.value;
 }
 
 

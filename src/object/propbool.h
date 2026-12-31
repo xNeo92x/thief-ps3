@@ -49,6 +49,14 @@ public:
    BOOL Value(ObjID obj) const { return mValue.IsSet(obj - mMinObj); }; 
    void SetValue(ObjID obj, BOOL val) { mValue.Assign(obj - mMinObj,val); }; 
 
+   // A value sits in the first bytes of its datum (see PropertyValueToDatum).
+   static sDatum BoolDatum(BOOL val)
+   {
+      sDatum datum;
+      *(BOOL*)&datum.value = val;
+      return datum;
+   }
+
    BOOL InBounds(ObjID obj) const 
    { 
       return obj >= mMinObj && obj < mMaxObj;
@@ -93,7 +101,7 @@ public:
    {
       if (InBounds(obj) && InUse(obj))
       {
-         pval->value = (void*)(uintptr_t)Value(obj);
+         *pval = BoolDatum(Value(obj));
       }
       return FALSE; 
    }
@@ -106,7 +114,7 @@ public:
       HRESULT retval = InUse(obj) ? S_FALSE : S_OK; 
 
       SetInUse(obj);
-      SetValue(obj,(BOOL)(uintptr_t)val.value);
+      SetValue(obj,*(const BOOL*)&val.value);
 
       return retval; 
    }
@@ -119,7 +127,7 @@ public:
       BOOL set = Value(src); 
       SetValue(targ,set); 
       SetInUse(targ); 
-      return sDatum((void*)(uintptr_t)set);
+      return BoolDatum(set);
    }
 
    STDMETHOD(Reset)()
@@ -146,7 +154,7 @@ public:
       if (obj)
          *obj = piter->next;
       if (value)
-         value->value = (void*)(uintptr_t)Value(piter->next);
+         *value = BoolDatum(Value(piter->next));
       piter->next++; 
 
       return TRUE; 

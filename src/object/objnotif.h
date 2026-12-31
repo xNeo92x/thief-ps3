@@ -92,7 +92,16 @@ typedef union uObjDatabase
 typedef union uObjNotifyData
 {
    ObjNotifyData raw;
+#ifdef DARK_BIG_ENDIAN
+   // The object arrives as a number in "raw".
+   struct
+   {
+      int objHighBits;
+      ObjID obj;
+   };
+#else
    ObjID obj;
+#endif
    uObjDatabase db;
 } uObjNotifyData;
 

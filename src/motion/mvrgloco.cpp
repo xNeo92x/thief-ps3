@@ -186,8 +186,8 @@ IManeuver *cGroundLocoManeuverFactory::LoadManeuver(IMotor *pMotor,cMotionCoordi
 cGroundLocoManeuver::cGroundLocoManeuver(IMotor *pMotor, cMotionCoordinator *pCoord, ITagFile *pTagFile,BOOL *success)
 {
    *success=TRUE;
-   ITagFile_Move(pTagFile,(char *)&m_AppData,sizeof(m_AppData));
-   ITagFile_Move(pTagFile,(char *)((sGroundLocoData *)this),sizeof(*((sGroundLocoData*)this)));
+   pTagFile->Move(&m_AppData,sizeof(m_AppData));
+   pTagFile->Move(((sGroundLocoData *)this),sizeof(*((sGroundLocoData*)this)));
    m_pMotor=pMotor;
    m_pCoord=pCoord;
    m_pGaitData=NULL;
@@ -210,8 +210,8 @@ cGroundLocoManeuver::cGroundLocoManeuver(IMotor *pMotor, cMotionCoordinator *pCo
 void cGroundLocoManeuver::Save(ITagFile *pTagFile)
 {
    // write app data (cManeuver stuff)
-   ITagFile_Move(pTagFile,(char *)&m_AppData,sizeof(m_AppData));
-   ITagFile_Move(pTagFile,(char *)((sGroundLocoData *)this),sizeof(*((sGroundLocoData *)this)) );
+   pTagFile->Move(&m_AppData,sizeof(m_AppData));
+   pTagFile->Move(((sGroundLocoData *)this),sizeof(*((sGroundLocoData *)this)) );
 }
 
 

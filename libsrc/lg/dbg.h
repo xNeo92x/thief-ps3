@@ -320,7 +320,12 @@ int DbgSaveConfig(const char *fname);		// save config file
 #define DBGS(src,stuff)
 #define Error DbgReportError
 #define WarnUser DbgReportWarnUser
+#ifdef WARN_ON
+#define Warning(msg) DbgReportWarning msg
+void DbgReportWarning(const char *msg, ...);
+#else
 #define Warning(msg) do {} while (0)
+#endif
 #define Assert(expr,msg)
 #define Assrt(expr)
 #define Spew(src,msg)

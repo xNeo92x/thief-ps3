@@ -93,6 +93,17 @@ typedef union {
    } f;
    struct grs_int_clip {
       grs_stencil *sten;  /* pointer to stencil for nonrect clip region */
+      /* the upper halves of the coordinates above */
+#ifdef DARK_BIG_ENDIAN
+      short left;          /* current clipping rectangle */
+      short pad0;
+      short top;           /* integral coordinates */
+      short pad1;
+      short right;
+      short pad2;
+      short bot;
+      short pad3;
+#else
       short pad0;
       short left;          /* current clipping rectangle */
       short pad1;
@@ -101,6 +112,7 @@ typedef union {
       short right;
       short pad3;
       short bot;
+#endif
    } i;
 } grs_clip;
 

@@ -591,7 +591,7 @@ static void SchemaSampleEndCallOut(int hSound, void *data)
       pSchemaPlay = pSchemaPlay->GetNext();
    }
    Warning(("SchemaSampleEndCallOut: no record of sample %d (schema %s)\n",
-            hSound, OBJ_NAME((ObjID)data)));
+            hSound, OBJ_NAME((ObjID)(intptr_t)data)));
 }
 
 

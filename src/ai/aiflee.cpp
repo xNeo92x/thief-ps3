@@ -267,8 +267,8 @@ BOOL AIInitFleeAbility(IAIManager *)
    sRelationDesc     fleeToDesc     = { "AIFleeTo",      kRelationNetworkLocalOnly, 0, 0 };
 
    sRelationDataDesc noDataDesc       = { "None", 0 };
-   sRelationDataDesc fleeDestDataDesc = { "sAIFleeDest", sizeof(sAIFleeDest), kRelationDataAutoCreate };
-   sRelationDataDesc noFleeDataDesc   = { "sAINoFleeLink", sizeof(sAINoFleeLink), kRelationDataAutoCreate };
+   sRelationDataDesc fleeDestDataDesc = LINK_DATA_DESC_FLAGS(sAIFleeDest, kRelationDataAutoCreate);
+   sRelationDataDesc noFleeDataDesc   = LINK_DATA_DESC_FLAGS(sAINoFleeLink, kRelationDataAutoCreate);
 
 
    // @TBD (toml 07-13-98): ask marc about what the right query opt flags should be here

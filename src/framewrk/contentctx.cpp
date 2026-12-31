@@ -161,6 +161,12 @@ static void AddPath(char* list, int size, const char* path)
    int used;
    if (!path || !path[0] || !DirectoryExists(path))
       return;
+#ifdef DARK_PLATFORM_PS3
+   // install.cfg still names the folder on the PC; the storages want ours.
+   char resolved[DARK_CONTENT_MAX_PATH];
+   if (PlatformResolvePath(path, resolved, sizeof(resolved)))
+      path = resolved;
+#endif
    used = (int)strlen(list);
    if (used && used + 1 < size)
       list[used++] = '+';

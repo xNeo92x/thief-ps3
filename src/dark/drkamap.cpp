@@ -107,11 +107,11 @@ protected:
       const ulong storedSize = file->TellFromEnd();
       memset(visited, 0, sizeof(visited));
       if (storedSize == sizeof(sVisited))
-         return file->Read((char *)visited, sizeof(visited)) == sizeof(visited);
+         return file->Read(visited, sizeof(visited)) == sizeof(visited);
       if (storedSize == sizeof(sVisitedLegacy))
       {
          sVisitedLegacy legacy;
-         if (file->Read((char *)&legacy, sizeof(legacy)) != sizeof(legacy))
+         if (file->Read(&legacy, sizeof(legacy)) != sizeof(legacy))
             return FALSE;
          for (int mission = 0; mission < MAX_MISSION_MAPS; ++mission)
             for (int page = 0; page < DARK_LIMIT_AUTOMAP_LEGACY_PAGES; ++page)
@@ -133,7 +133,7 @@ protected:
          for (int page = 0; page < DARK_LIMIT_AUTOMAP_LEGACY_PAGES; ++page)
             memcpy(legacy.visited[mission][page],visited[mission][page],
                    sizeof(legacy.visited[mission][page]));
-      return file->Write((char *)&legacy,sizeof(legacy)) == sizeof(legacy);
+      return file->Write(&legacy,sizeof(legacy)) == sizeof(legacy);
    }
 };
 
@@ -1236,10 +1236,10 @@ void DarkAutomapDatabaseNotify( ulong       msg,
       case kDatabaseLoad:
          if ( setup_tagfile(pFile) ) {
             numAnnotations = 0;
-            pFile->Read( (char *) (&numAnnotations), sizeof(numAnnotations) );
+            pFile->Read( (&numAnnotations), sizeof(numAnnotations) );
             gAnnotations.SetSize( numAnnotations );
             for ( i = 0; i < numAnnotations; i++ ) {
-               pFile->Read( (char *) (&gAnnotations[i]), sizeof(sAmapAnnotation) );
+               pFile->Read( (&gAnnotations[i]), sizeof(sAmapAnnotation) );
             }
             pFile->CloseBlock();
          }
@@ -1248,9 +1248,9 @@ void DarkAutomapDatabaseNotify( ulong       msg,
       case kDatabaseSave:
          if ( setup_tagfile(pFile) ) {
             numAnnotations = gAnnotations.Size();
-            pFile->Write( (char *) (&numAnnotations), sizeof(numAnnotations) );
+            pFile->Write( (&numAnnotations), sizeof(numAnnotations) );
             for ( i = 0; i < numAnnotations; i++ ) {
-               pFile->Write( (char *) (&gAnnotations[i]), sizeof(sAmapAnnotation) );
+               pFile->Write( (&gAnnotations[i]), sizeof(sAmapAnnotation) );
             }
             pFile->CloseBlock();
          }

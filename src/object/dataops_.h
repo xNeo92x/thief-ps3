@@ -101,9 +101,10 @@ public:
       if (!pdat->value)
          *pdat = New();
 
+      const int size = ((int)sizeof(TYPE) < version) ? (int)sizeof(TYPE) : version;
+      DiskOrderBytes((TYPE*)(void*)buf,size,kDiskRead);
       if (version != sizeof(TYPE))
       {
-         int size = (sizeof(TYPE) < version) ? sizeof(TYPE) : version;
          memcpy(pdat->value,buf,size);
       }
       else
@@ -115,7 +116,7 @@ public:
 
    STDMETHOD(Write)(sDatum val, IDataOpsFile* file)
    {
-      if (file->Write((void*)val,sizeof(TYPE)) == sizeof(TYPE))
+      if (file->Write((const TYPE*)val.value,sizeof(TYPE)) == sizeof(TYPE))
          return S_OK;
       return E_FAIL;
    }
@@ -130,9 +131,10 @@ public:
 class cFixedSizeDataOps : public cBaseDataOps
 {
    int mSize;
+   tDiskOrderFunc mDiskOrder; // byte order of the data in files
 
 public:
-   cFixedSizeDataOps(int size) : mSize(size) {};
+   cFixedSizeDataOps(int size, tDiskOrderFunc diskOrder) : mSize(size), mDiskOrder(diskOrder) {};
 
    STDMETHOD_(sDatum,New)();
    STDMETHOD_(sDatum,CopyNew)(sDatum);
@@ -171,15 +173,17 @@ public:
       // Simple properties are a fixed 32-bit database format even when
       // sDatum is pointer-sized in a 64-bit process.  Reading sizeof(sDatum)
       // here would consume four bytes from the following serialized field.
+      // The value sits in the first bytes of the datum, as everywhere in
+      // the property system (PropertyValueToDatum).
       pval->value = NULL;
-      if (file->Read(&pval->value,4) == 4)
+      if (file->Read((uint32_t*)&pval->value,4) == 4)
          return S_OK;
       return E_FAIL;
    }
 
    STDMETHOD(Write)(sDatum val, IDataOpsFile* file)
    {
-      if (file->Write(&val.value,4) == 4)
+      if (file->Write((const uint32_t*)&val.value,4) == 4)
          return S_OK;
       return E_FAIL;
    }

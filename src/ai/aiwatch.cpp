@@ -165,7 +165,7 @@ static sStructDesc _g_AIWatchPointStructDesc = StructDescBuild(sAIWatchPoint, kS
 BOOL AIInitWatchAbility(IAIManager *)
 {
    sRelationDesc     watchPointDesc     = { "AIWatchObj", kRelationNetworkLocalOnly, 0, 0 };
-   sRelationDataDesc watchPointDataDesc = { "sAIWatchPoint", sizeof(sAIWatchPoint), kRelationDataAutoCreate };
+   sRelationDataDesc watchPointDataDesc = LINK_DATA_DESC_FLAGS(sAIWatchPoint, kRelationDataAutoCreate);
 
    StructDescRegister(&_g_AIWatchPointStructDesc);
 

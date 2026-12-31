@@ -22,7 +22,12 @@
 typedef int eQuestDataType;
 enum eQuestDataType_ {kQuestDataMission, kQuestDataCampaign, kQuestDataUnknown};
 
+#ifdef __cplusplus
+#include <tagfile.h>
+typedef cTagFileMover QuestMoveFunc;
+#else
 typedef long (*QuestMoveFunc) (void *buf, size_t elsize, size_t nelem);
+#endif
 
 typedef BOOL (*QuestFilterFunc) (const char *pName, int oldValue, int newValue);
 

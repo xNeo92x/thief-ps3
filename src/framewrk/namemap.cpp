@@ -167,15 +167,15 @@ void cNameMap::Save(ITagFile *pFile)
    char cHasLabel = '+';
    char cHasNoLabel = '-';
 
-   ITagFile_Write(pFile, (char *) &m_iUpperBound, sizeof(m_iUpperBound));
-   ITagFile_Write(pFile, (char *) &m_iLowerBound, sizeof(m_iLowerBound));
-   ITagFile_Write(pFile, (char *) &iSize, sizeof(iSize));
+   pFile->Write(&m_iUpperBound, sizeof(m_iUpperBound));
+   pFile->Write(&m_iLowerBound, sizeof(m_iLowerBound));
+   pFile->Write(&iSize, sizeof(iSize));
    for (int i = 0; i < iSize; ++i) {
       if (m_IntToName[i] == 0)
-         ITagFile_Write(pFile, (char *) &cHasNoLabel, 1);
+         pFile->Write(&cHasNoLabel, 1);
       else {
-         ITagFile_Write(pFile, (char *) &cHasLabel, 1);
-         ITagFile_Write(pFile, (char *) &m_IntToName[i]->m_Name.text, 16);
+         pFile->Write(&cHasLabel, 1);
+         pFile->Write(&m_IntToName[i]->m_Name.text, 16);
       }
    }
 }
@@ -195,9 +195,9 @@ void cNameMap::Load(ITagFile *pFile)
 
    Clear();
 
-   if (ITagFile_Read(pFile, (char *) &m_iUpperBound, sizeof(m_iUpperBound)) != sizeof(m_iUpperBound) ||
-       ITagFile_Read(pFile, (char *) &m_iLowerBound, sizeof(m_iLowerBound)) != sizeof(m_iLowerBound) ||
-       ITagFile_Read(pFile, (char *) &iSize, sizeof(iSize)) != sizeof(iSize))
+   if (pFile->Read(&m_iUpperBound, sizeof(m_iUpperBound)) != sizeof(m_iUpperBound) ||
+       pFile->Read(&m_iLowerBound, sizeof(m_iLowerBound)) != sizeof(m_iLowerBound) ||
+       pFile->Read(&iSize, sizeof(iSize)) != sizeof(iSize))
    {
       dbLoadReportFailure("name-map-reader","Name map header is truncated");
       Clear();
@@ -218,14 +218,14 @@ void cNameMap::Load(ITagFile *pFile)
    m_IntToName.SetSize(iSize);
 
    for (i = 0; i < iSize; ++i) {
-      if (ITagFile_Read(pFile, (char *) &cLabelTest, 1) != 1)
+      if (pFile->Read(&cLabelTest, 1) != 1)
       {
          dbLoadReportFailure("name-map-reader","Name map entry is truncated");
          Clear();
          return;
       }
       if (cLabelTest == '+') {
-         if (ITagFile_Read(pFile, (char *) &TempLabel, 16) != 16 ||
+         if (pFile->Read(&TempLabel, 16) != 16 ||
              memchr(TempLabel.text,'\0',sizeof(TempLabel.text)) == NULL)
          {
             dbLoadReportFailure("name-map-reader","Name map label is malformed");

@@ -116,7 +116,7 @@ static sRelationDesc _g_AIConvActorRelationDesc =
    kRelationNetworkLocalOnly,
 };
 
-static sRelationDataDesc _g_AIConvActorRelationDataDesc = {"Actor ID", sizeof(int),}; 
+static sRelationDataDesc _g_AIConvActorRelationDataDesc = {"Actor ID", sizeof(int), 0, NULL, &DiskOrderAs<int> }; 
 
 static sFieldDesc _g_AIConvActorFieldDesc = 
    { "Actor ID", kFieldTypeInt, sizeof(int), 0, 0 };

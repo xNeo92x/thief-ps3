@@ -122,7 +122,7 @@ BOOL cFancyTagDatabase::Load(ITagFile *pFile)
    ulong size;
    sTagInfo info;
 
-   if (ITagFile_Read(pFile,(char *)&size,sizeof(size)) != sizeof(size) ||
+   if (pFile->Read(&size,sizeof(size)) != sizeof(size) ||
        size > 65536 || size > pFile->TellFromEnd() / sizeof(sTagInfo))
    {
       dbLoadReportFailure("tag-database",
@@ -133,7 +133,7 @@ BOOL cFancyTagDatabase::Load(ITagFile *pFile)
    m_TagSet.SetSize(size);
    for(i=0;i<(int)size;i++)
    {
-      if (ITagFile_Read(pFile,(char *)&info,sizeof(info)) != sizeof(info))
+      if (pFile->Read(&info,sizeof(info)) != sizeof(info))
       {
          dbLoadReportFailure("tag-database",
                              "Motion tag declaration is truncated");
@@ -148,7 +148,7 @@ BOOL cFancyTagDatabase::Load(ITagFile *pFile)
    // out of date.
    // check for this and assert
    int ncat;
-   if (ITagFile_Read(pFile,(char *)&ncat,sizeof(ncat)) != sizeof(ncat) ||
+   if (pFile->Read(&ncat,sizeof(ncat)) != sizeof(ncat) ||
        ncat != m_nCategories)
    {
       dbLoadReportFailure("tag-database",
@@ -172,15 +172,15 @@ BOOL cFancyTagDatabase::Save(ITagFile *pFile)
     
    // save tag declarations
    ulong size=m_TagSet.Size();
-   ITagFile_Write(pFile, (char *)&size, sizeof(size));
+   pFile->Write(&size, sizeof(size));
    for(i=0;i<(int)size;i++)
    {
-      ITagFile_Write(pFile,(char *)&m_TagSet[i],sizeof(m_TagSet[i]));
+      pFile->Write(&m_TagSet[i],sizeof(m_TagSet[i]));
    }
 
    // save tag databases
    int ncat=m_nCategories;
-   ITagFile_Write(pFile, (char *)&ncat, sizeof(ncat));
+   pFile->Write(&ncat, sizeof(ncat));
 
    for (i = 0; i < m_nCategories; ++i)
    {

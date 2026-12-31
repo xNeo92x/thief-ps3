@@ -195,14 +195,14 @@ static void init_player_cam(void)
 
 static void load_player_cam_info(ITagFile *pFile)
 {
-  char cam[sizeof(Camera)/sizeof(char)];
+  Camera cam;
   int readresult;
 
   AssertMsg(gPlayerCam != NULL, "Trying to load cam info into NULL camera!");
 
 //checking version info already done by setup_tagfile
 
-  readresult = pFile->Read(cam, sizeof(Camera));
+  readresult = pFile->Read(&cam, sizeof(Camera));
   if (readresult != sizeof(Camera))
   {
      dbLoadReportFailure("player-camera",
@@ -210,7 +210,7 @@ static void load_player_cam_info(ITagFile *pFile)
      return;
   }
 
-  memcpy(gPlayerCam,cam,sizeof(Camera));
+  memcpy(gPlayerCam,&cam,sizeof(Camera));
 
   gPlayerCamTail.clear();
   ulong tailSize = pFile->TellFromEnd();
@@ -237,12 +237,8 @@ static void save_player_cam_info(ITagFile *pFile)
 
 //again, block checking done already
 
-  char cam[sizeof(Camera)/sizeof(char)];
-
-  memcpy(cam,gPlayerCam,sizeof(Camera));
-
   int writeresult;
-  writeresult = pFile->Write(cam, sizeof(Camera));
+  writeresult = pFile->Write(gPlayerCam, sizeof(Camera));
   AssertMsg(writeresult==sizeof(Camera),"Wrote invalid block size trying to save player camera info!");
   if (!gPlayerCamTail.empty())
      pFile->Write(gPlayerCamTail.data(),(int)gPlayerCamTail.size());
@@ -404,7 +400,7 @@ BOOL ContainsPlayerTag(ITagFile* file)
 static ObjID read_player_tag(ITagFile* file)
 {
    ObjID result = OBJ_NULL;
-   if (file->Read((char*)&result,sizeof(result)) == sizeof(result))
+   if (file->Read(&result,sizeof(result)) == sizeof(result))
    {
       AutoAppIPtr_(ObjectSystem,pObjSys); 
       result = pObjSys->RemapOnLoad(result); 
@@ -414,7 +410,7 @@ static ObjID read_player_tag(ITagFile* file)
 
 static void write_player_tag(ITagFile* file, ObjID obj)
 {
-   ITagFile_Write(file,(char*)&obj,sizeof(obj));
+   file->Write(&obj,sizeof(obj));
 }
 
 ////////////////////////////////////////////////////////////

@@ -12,6 +12,7 @@
 #include <vernum.h>
 #include <dlistsim.h>
 
+
 ////////////////////////////////////////////////////////////
 // LIGHTWEIGHT "PERSISTENT VARIABLES" TOOL
 //
@@ -89,6 +90,7 @@ struct sFileVarData
    void* mBlock; 
    int mSize; 
    const sFileVarDesc* mDesc;
+   tDiskOrderFunc mOrder;      // converts the block between file and machine
 };
 
 //
@@ -125,9 +127,18 @@ protected:
    virtual TagVersion WriteVersion() const { return mDesc->version; }
    virtual BOOL ShouldWrite() const { return TRUE; }
    virtual BOOL ReadBlock(ITagFile* file, const TagVersion&)
-      { return file->Read((char*)mBlock,mSize) == mSize; }
+      {
+         const long read = file->Read((char*)mBlock,mSize);
+         if (read > 0)
+            mOrder(mBlock,read,kDiskRead);
+         return read == mSize;
+      }
    virtual BOOL WriteBlock(ITagFile* file)
-      { return file->Write((char*)mBlock,mSize) == mSize; }
+      {
+         cDiskCopy block(mBlock,mSize);
+         mOrder(block.Data(),mSize,kDiskWrite);
+         return file->Write(block.Data(),mSize) == mSize;
+      }
 
 public:
    void DatabaseMsg(ulong msg, ITagFile* file); 
@@ -144,7 +155,7 @@ class cFileVar : public TYPE, public cFileVarBase
 {
    TYPE& Var() { return *this; }; 
 public:
-   cFileVar() { mDesc = DESC; mSize = sizeof(TYPE), mBlock = &Var(); }
+   cFileVar() { mDesc = DESC; mSize = sizeof(TYPE), mBlock = &Var(); mOrder = &DiskOrderAs<TYPE>; }
 
 };
 
@@ -184,6 +195,7 @@ public:
       mDesc = this; 
       mSize = sizeof(TYPE), 
       mBlock = &Var(); 
+      mOrder = &DiskOrderAs<TYPE>;
       
       m_pDefVal = pDefVal;
 

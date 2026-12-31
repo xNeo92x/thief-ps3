@@ -226,7 +226,9 @@ if(PS3)
   include("${PROJECT_SOURCE_DIR}/cmake/Ps3.cmake")
   target_include_directories(thief2 PRIVATE
     "${PROJECT_SOURCE_DIR}/libsrc/platform" "${PROJECT_SOURCE_DIR}/h")
-  target_sources(thief2 PRIVATE "${PS3_ENGINE_DIR}/ps3_main.cpp")
+  target_sources(thief2 PRIVATE
+    "${PS3_ENGINE_DIR}/ps3_main.cpp"
+    "${PS3_ENGINE_DIR}/disk_tables.c")
   target_link_libraries(thief2 PRIVATE ps3_gfx)
   ps3_program(thief2 "Thief Gold" THGD00001)
   return()

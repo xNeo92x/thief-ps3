@@ -118,7 +118,7 @@ void cPhysListeners::Read(PhysReadWrite readFunc)
    {
       readFunc(&nameLen, sizeof(int), 1);
       pName = (char*)malloc(nameLen*sizeof(char));
-      readFunc((void*)pName, sizeof(char), nameLen);
+      readFunc(pName, sizeof(char), nameLen);
       if ((pListener = FindByName(pName)) == NULL)
          Warning(("cPhysListeners::Read - Can't find listener %s\n", pName));
       else
@@ -150,13 +150,13 @@ void cPhysListeners::Write(PhysReadWrite writeFunc)
    int nameLen;
    const char *pName;
 
-   writeFunc((void *)&size, sizeof(int), 1);
+   writeFunc(&size, sizeof(int), 1);
    for (int i=0; i<m_listeners.Size(); i++)
    {
       pName = m_listeners[i]->GetName();
       nameLen = (int)strlen(pName) + 1;
-      writeFunc((void*)&nameLen, sizeof(int), 1);
-      writeFunc((void*)pName, sizeof(char), nameLen);
+      writeFunc(&nameLen, sizeof(int), 1);
+      writeFunc(pName, sizeof(char), nameLen);
       m_listeners[i]->WriteSubscriptions(writeFunc);
    }
 }
