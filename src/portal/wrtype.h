@@ -20,7 +20,15 @@ extern "C"
 
   // types
 
+// A position takes 22 bytes in the files. The PS3's processor cannot read
+// unaligned floats, so there it takes 24 in memory.
+#define POSITION_DISK_SIZE 22
+
+#ifdef DARK_PLATFORM_PS3
+#pragma pack(push, 4)
+#else
 #pragma pack(push, 1)
+#endif
 typedef struct Location
 {
    mxs_vector vec;
@@ -38,6 +46,11 @@ typedef struct Position
    Facing   fac;
 } Position;
 #pragma pack(pop)
+
+#if defined(DARK_PLATFORM_PS3) && defined(__cplusplus)
+static_assert(sizeof(Position) == 24 && alignof(Position) == 4,
+              "Position must not depend on the packing around the #include");
+#endif
 
 typedef mxs_vector Vertex;
 typedef mxs_vector Vector;

@@ -110,7 +110,7 @@ void WritePointerPrefixedPhysRecord(PhysReadWrite func, const T* value, size_t d
    func(diskRecord, diskSize, 1);
 }
 
-constexpr size_t kPhysPosPayloadSize = sizeof(Position) * 3;
+constexpr size_t kPhysPosPayloadSize = POSITION_DISK_SIZE * 3;
 constexpr size_t kPhysPosPointerOffset =
    (kPhysPosPayloadSize + kDiskPointerSize - 1) & ~(kDiskPointerSize - 1);
 constexpr size_t kPhysPosDiskSize = kPhysPosPointerOffset + kDiskPointerSize;
@@ -123,9 +123,9 @@ static_assert(kPhysCtrlDataDiskSize == 76, "Unexpected legacy cPhysCtrlData reco
 
 void ReadPhysPos(PhysReadWrite func, cPhysPos* value)
 {
-   func(&value->m_position, sizeof(Position), 1);
-   func(&value->m_endposition, sizeof(Position), 1);
-   func(&value->m_targetposition, sizeof(Position), 1);
+   func(&value->m_position, POSITION_DISK_SIZE, 1);
+   func(&value->m_endposition, POSITION_DISK_SIZE, 1);
+   func(&value->m_targetposition, POSITION_DISK_SIZE, 1);
    unsigned char ignoredPadding[kPhysPosPointerOffset - kPhysPosPayloadSize];
    func(ignoredPadding, sizeof(ignoredPadding), 1);
    uint32 ignoredModelPointer;
@@ -135,9 +135,9 @@ void ReadPhysPos(PhysReadWrite func, cPhysPos* value)
 
 void WritePhysPos(PhysReadWrite func, const cPhysPos* value)
 {
-   func(&value->m_position, sizeof(Position), 1);
-   func(&value->m_endposition, sizeof(Position), 1);
-   func(&value->m_targetposition, sizeof(Position), 1);
+   func(&value->m_position, POSITION_DISK_SIZE, 1);
+   func(&value->m_endposition, POSITION_DISK_SIZE, 1);
+   func(&value->m_targetposition, POSITION_DISK_SIZE, 1);
    unsigned char padding[kPhysPosPointerOffset - kPhysPosPayloadSize] = {};
    func(padding, sizeof(padding), 1);
    uint32 ignoredModelPointer = 0;
@@ -535,8 +535,8 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
    {
       for (i=0; i<m_nSubModels; i++)
       {
-         func(&m_pPosition[i].m_position, sizeof(Position), 1);
-         func(&m_pPosition[i].m_endposition, sizeof(Position), 1);
+         func(&m_pPosition[i].m_position, POSITION_DISK_SIZE, 1);
+         func(&m_pPosition[i].m_endposition, POSITION_DISK_SIZE, 1);
          func(&dummy, sizeof(tPhysRef), 1);
          uint32 ignoredModelPointer;
          func(&ignoredModelPointer, sizeof(ignoredModelPointer), 1);
@@ -547,8 +547,8 @@ cPhysModel::cPhysModel(PhysReadWrite func) :
       ReadPhysPos(func, &m_pos);
    else
    {
-      func(&m_pos.m_position, sizeof(Position), 1);
-      func(&m_pos.m_endposition, sizeof(Position), 1);
+      func(&m_pos.m_position, POSITION_DISK_SIZE, 1);
+      func(&m_pos.m_endposition, POSITION_DISK_SIZE, 1);
       func(&dummy, sizeof(tPhysRef), 1);
       uint32 ignoredModelPointer;
       func(&ignoredModelPointer, sizeof(ignoredModelPointer), 1);

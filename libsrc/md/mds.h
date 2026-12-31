@@ -44,6 +44,13 @@ typedef struct mds_sphere {
 
 #pragma pack(push, 1)
 
+#ifdef DARK_PLATFORM_PS3
+// The PS3's processor cannot read unaligned floats. The header, the subobjects
+// and the materials are therefore aligned in memory, and so are the tables of
+// vectors: namedres/modelorder.cpp rebuilds the models when they are loaded.
+#pragma pack(push, 4)
+#endif
+
 // Model header, the big guy
 typedef struct mds_model {
    char        id[4];   // name of model "LGMD"
@@ -137,14 +144,21 @@ typedef struct mds_mat {
    };
 } mds_mat;        // material info
 
+#ifdef DARK_PLATFORM_PS3
+#pragma pack(pop)
+#define MDS_RECORD_SIZE(disk, memory) (memory)
+#else
+#define MDS_RECORD_SIZE(disk, memory) (disk)
+#endif
+
 #ifdef __cplusplus
-static_assert(sizeof(mds_model) == 132,
+static_assert(sizeof(mds_model) == MDS_RECORD_SIZE(132, 136),
               "MD model header must match the packed model file layout");
-static_assert(sizeof(mds_mat) == 26,
+static_assert(sizeof(mds_mat) == MDS_RECORD_SIZE(26, 28),
               "MD material records must match the packed model file layout");
 #else
-typedef char sMdsModelSizeCheck[sizeof(mds_model) == 132 ? 1 : -1];
-typedef char sMdsMatSizeCheck[sizeof(mds_mat) == 26 ? 1 : -1];
+typedef char sMdsModelSizeCheck[sizeof(mds_model) == MDS_RECORD_SIZE(132, 136) ? 1 : -1];
+typedef char sMdsMatSizeCheck[sizeof(mds_mat) == MDS_RECORD_SIZE(26, 28) ? 1 : -1];
 #endif
 
 // Which features are used by the model as a whole, these get or'd
@@ -316,7 +330,7 @@ typedef struct mds_node_subobj {
 } mds_node_subobj;
 
 #ifdef __cplusplus
-static_assert(sizeof(mds_subobj) == 93 && sizeof(mds_amat) == 16 &&
+static_assert(sizeof(mds_subobj) == MDS_RECORD_SIZE(93, 96) && sizeof(mds_amat) == 16 &&
               sizeof(mds_uv) == 8 && sizeof(mds_vhot) == 16 &&
               sizeof(mds_light) == 8,
               "MD records must match the packed model file layout");
@@ -327,7 +341,7 @@ static_assert(sizeof(mds_pgon) == 12 && sizeof(mds_pgon_aux) == 1 &&
               "MD polygon and node records must match the packed model file layout");
 #else
 typedef char sMdsRecordSizeCheck[
-   sizeof(mds_subobj) == 93 && sizeof(mds_amat) == 16 &&
+   sizeof(mds_subobj) == MDS_RECORD_SIZE(93, 96) && sizeof(mds_amat) == 16 &&
    sizeof(mds_uv) == 8 && sizeof(mds_vhot) == 16 &&
    sizeof(mds_light) == 8 && sizeof(mds_pgon) == 12 &&
    sizeof(mds_pgon_aux) == 1 && sizeof(mds_node_raw) == 19 &&

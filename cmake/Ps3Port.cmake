@@ -19,6 +19,17 @@ if(PS3_MESSAGES)
   add_compile_definitions(WARN_ON)
 endif()
 
+# Prints every place that uses an unaligned pointer (ps3/base/ps3_align.cpp).
+# For a build of its own: PS3_BUILD=build-align tools/ps3/build.sh thief2
+option(PS3_CHECK_ALIGNMENT "Find unaligned accesses" OFF)
+if(PS3_CHECK_ALIGNMENT)
+  # Every check adds a word to the table of contents, which is limited to 64 KB.
+  add_compile_options(-fsanitize=alignment -g -mminimal-toc)
+  # Some field tables (h/diskorder.h) are only mentioned in code that the
+  # optimizer removes, but not from this build.
+  add_link_options(-Wl,--unresolved-symbols=ignore-all)
+endif()
+
 # ---- Third-party libraries -------------------------------------------------
 
 set(DARK_ENABLE_SQUIRREL OFF CACHE BOOL "Only fan missions need it" FORCE)
@@ -44,5 +55,15 @@ add_library(dark_sanitizers INTERFACE)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/EngineConfig.cmake")
 
 add_subdirectory(ps3)
+# The engine calculates like the PC version: no fused multiply-add. The physics
+# has code like sqrt(r * r - a * a) with a <= r, which is never negative with
+# rounded products, but is with a fused one. Our own code may use it.
+add_compile_options(-ffp-contract=off)
 add_subdirectory(libsrc)
 add_subdirectory(src)
+if(PS3_CHECK_ALIGNMENT)
+  # Too many checks for the table of contents of one file.
+  set_source_files_properties(
+    "${PROJECT_SOURCE_DIR}/src/ai/aiprrngd.cpp" "${PROJECT_SOURCE_DIR}/src/ai/aiprcore.cpp"
+    TARGET_DIRECTORY dark_game_core PROPERTIES COMPILE_OPTIONS "-fno-sanitize=alignment")
+endif()

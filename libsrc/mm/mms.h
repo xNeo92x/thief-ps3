@@ -17,7 +17,7 @@ enum _mme_layout
 typedef uchar mme_layout;
 
 // Model header, where it all starts
-#pragma pack(push, 1)
+#pragma pack(push, 4)
 typedef struct _mms_model
 {
    char        id[4];   // name of model "LGMM"
@@ -81,7 +81,7 @@ typedef float mms_weight;
 
 typedef uchar mms_mapping;
 
-#pragma pack(push, 1)
+#pragma pack(push, 4)
 typedef struct _mms_uvn
 {
    float u,v;

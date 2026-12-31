@@ -4,9 +4,13 @@
   ps3.py status                         temperatures, is a game running
   ps3.py push TARGET                    upload a program (only changed files)
   ps3.py start                          start it, only from the XMB
-  ps3.py run TARGET [-t N] [-u TEXT] [COMMAND...]
+  ps3.py run TARGET [-t N] [-u TEXT] [-a ARGS] [-c LIST] [-k] [COMMAND...]
                                         push, start, print the log for N seconds
-                                        or until TEXT, sending the commands
+                                        or until TEXT, sending the commands, then
+                                        end the program (-k: keep it running)
+                                        -a: arguments for the engine
+                                        -c: console commands for the first frame,
+                                        separated by ";"
   ps3.py data [FOLDER]                  upload the game data (only changed files)
   ps3.py mirror [FOLDER]                copy the game data into the emulator's folder
   ps3.py get FILE [LOCAL]               fetch a file from the program's folder
@@ -67,7 +71,7 @@ def status():
 
 
 def connect():
-    ftp = ftplib.FTP(host(), timeout=30)
+    ftp = ftplib.FTP(host(), timeout=30, encoding="latin-1")
     ftp.login()
     return ftp
 
@@ -107,8 +111,10 @@ class Folder:
         self.made.add(path)
 
     def put(self, local, remote):
+        return self.put_bytes(open(local, "rb").read(), remote)
+
+    def put_bytes(self, data, remote):
         assert remote.startswith(APP + "/") and ".." not in remote
-        data = open(local, "rb").read()
         digest = "%d %s" % (len(data), hashlib.sha1(data).hexdigest())
         if self.state.get(remote) == digest and self.size(remote) == len(data):
             return False
@@ -126,12 +132,14 @@ class Folder:
         self.ftp.quit()
 
 
-def push(target):
+def push(target, arguments="", commands=""):
     folder = Folder()
     app = os.path.join(ROOT, "build-ps3/ps3", target + "-app")
     start = time.time()
     for name in ("PARAM.SFO", "ICON0.PNG", "USRDIR/EBOOT.BIN"):
         folder.put(os.path.join(app, name), APP + "/" + name)
+    lines = arguments.split() + ["commands=" + commands]
+    folder.put_bytes("".join(line + "\n" for line in lines).encode(), APP + "/USRDIR/arguments.txt")
     folder.close()
     print("[ps3] uploaded %.1f MB in %.1f s" % (folder.sent / 1e6, time.time() - start))
 
@@ -210,11 +218,16 @@ def stop():
     except OSError:
         print("[ps3] no program answers")
         return
-    for _ in range(30):
-        if status()[2]:
-            print("[ps3] the program has ended")
-            return
-        time.sleep(0.5)
+    # A program that hangs is ended by webMAN. Only ours answers on this port.
+    for attempt in ("the program has ended", "the program hung, webMAN has ended it"):
+        for _ in range(16):
+            if status()[2]:
+                print("[ps3] " + attempt)
+                return
+            time.sleep(0.5)
+        if not answers():
+            break
+        page("/xmb.ps3$exit", timeout=20)
     print("[ps3] the program did not end")
 
 
@@ -223,8 +236,11 @@ def main():
     parser.add_argument("action", choices=["status", "push", "start", "run", "data", "mirror", "get", "stop"])
     parser.add_argument("-t", type=float, default=30)
     parser.add_argument("-u", default="")
+    parser.add_argument("-a", default="")
+    parser.add_argument("-c", default="")
+    parser.add_argument("-k", action="store_true")
     parser.add_argument("rest", nargs="*")
-    options = parser.parse_args()
+    options = parser.parse_intermixed_args()
     if options.action == "status":
         cpu, rsx, xmb = status()
         print("[ps3] CPU %d C, RSX %d C, %s" % (cpu, rsx, "in the XMB" if xmb else "a game is running"))
@@ -237,7 +253,7 @@ def main():
             stop() # an earlier start of ours
         if not status()[2]:
             sys.exit("A game is running on the console: nothing uploaded, nothing started")
-        push(options.rest[0])
+        push(options.rest[0], options.a, options.c)
         start()
         command = [sys.executable, os.path.join(ROOT, "tools/ps3/console.py"), "--host", host(),
                    "--wait", "40", "--seconds", str(options.t)]
@@ -246,6 +262,8 @@ def main():
         subprocess.run(command + options.rest[1:])
         cpu, rsx, _ = status()
         print("[ps3] CPU %d C, RSX %d C" % (cpu, rsx))
+        if not options.k:
+            stop()
     elif options.action in ("data", "mirror"):
         source = options.rest[0] if options.rest else os.environ.get("THIEF_DATA", os.path.expanduser("~/thief_gold"))
         (data if options.action == "data" else mirror)(source)

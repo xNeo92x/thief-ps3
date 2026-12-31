@@ -1,6 +1,7 @@
 // Hardware test: 1080p60 output, pad, console, and the numbers the design of
 // the renderer rests on (fill rate, draw calls, vertices, memory speed).
 #include "../base/ps3_base.h"
+#include "../base/ps3_thread.h"
 #include "../gfx/debug_text.h"
 #include "../gfx/rsx_device.h"
 
@@ -344,6 +345,77 @@ void CpuTests()
    free(b);
 }
 
+// ---- Unaligned memory accesses ------------------------------------------------------
+// The original's file structures are packed for the x86. Which accesses does the
+// processor do by itself, which ones cost time, and which ones end the thread?
+
+const char *const kAccessNames[] = { "lhz", "lwz", "ld", "lfs", "lfd", "sth", "stw", "std", "stfs", "stfd" };
+
+struct sAccess
+{
+   int kind;
+   char *address;
+   volatile bool done;
+   volatile u32 cycles; // for 256 accesses
+};
+
+inline void Access(int kind, char *p)
+{
+   u64 number = 0;
+   double value = 0;
+   switch (kind)
+   {
+      case 0: __asm__ volatile("lhz %0,0(%1)" : "=r"(number) : "b"(p) : "memory"); break;
+      case 1: __asm__ volatile("lwz %0,0(%1)" : "=r"(number) : "b"(p) : "memory"); break;
+      // The offset of ld and std has to be a multiple of 4, the address does not.
+      case 2: __asm__ volatile("ld %0,0(%1)" : "=r"(number) : "b"(p) : "memory"); break;
+      case 3: __asm__ volatile("lfs %0,0(%1)" : "=f"(value) : "b"(p) : "memory"); break;
+      case 4: __asm__ volatile("lfd %0,0(%1)" : "=d"(value) : "b"(p) : "memory"); break;
+      case 5: __asm__ volatile("sth %0,0(%1)" : : "r"(number), "b"(p) : "memory"); break;
+      case 6: __asm__ volatile("stw %0,0(%1)" : : "r"(number), "b"(p) : "memory"); break;
+      case 7: __asm__ volatile("std %0,0(%1)" : : "r"(number), "b"(p) : "memory"); break;
+      case 8: __asm__ volatile("stfs %0,0(%1)" : : "f"(value), "b"(p) : "memory"); break;
+      case 9: __asm__ volatile("stfd %0,0(%1)" : : "d"(value), "b"(p) : "memory"); break;
+   }
+}
+
+void AccessThread(void *argument)
+{
+   sAccess *access = (sAccess *)argument;
+   Access(access->kind, access->address);
+   access->done = true;
+   const u64 start = Ps3Ticks();
+   for (int i = 0; i < 4096; ++i)
+      Access(access->kind, access->address);
+   access->cycles = (u32)((Ps3Ticks() - start) * 40 / 4096); // 3.2 GHz / 79.8 MHz
+   access->done = true;
+}
+
+void AlignmentTest()
+{
+   static const int offsets[] = { 0, 1, 2, 4, 6, 30, 126, 127, 4094, 65534 };
+   char *memory = (char *)memalign(65536, 2 * 65536);
+   memset(memory, 0, 2 * 65536);
+   for (int kind = 0; kind < (int)(sizeof(kAccessNames) / sizeof(kAccessNames[0])); ++kind)
+   {
+      char line[256];
+      int length = snprintf(line, sizeof(line), "[align] %-4s", kAccessNames[kind]);
+      for (int offset : offsets)
+      {
+         static sAccess access;
+         access = { kind, memory + offset, false, 0 };
+         const u64 thread = ps3::StartThread(AccessThread, &access, 1000, 65536, "access");
+         ps3::JoinThread(thread);
+         if (access.done && access.cycles)
+            length += snprintf(line + length, sizeof(line) - length, "  +%d: %u", offset, access.cycles);
+         else
+            length += snprintf(line + length, sizeof(line) - length, "  +%d: ENDS", offset);
+      }
+      Ps3Log("%s\n", line);
+   }
+   free(memory);
+}
+
 bool SaveScreen(const char *name)
 {
    u32 *pixels = (u32 *)malloc(kWidth * kHeight * 4);
@@ -424,6 +496,8 @@ int main(int argc, const char **argv)
             limit = atoi(line + 6);
          else if (!strcmp(line, "crash"))
             *(volatile int *)16 = 1;
+         else if (!strcmp(line, "align"))
+            AlignmentTest();
          else if (!strcmp(line, "shot"))
             SaveScreen(PS3_USR_DIR "/shot.ppm");
       }

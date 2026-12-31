@@ -21,10 +21,19 @@ public:
 	{
 		ulong size = 0;
 		auto *pData = cResourceBase<IRes, &IID_IRes>::LoadData(&size, pTimestamp, pResMem);
+#ifdef DARK_BIG_ENDIAN
+		if (const size_t memorySize = pData ? ModelFromDisk(nullptr, pData, size) : 0)
+		{
+			auto *pModel = pResMem->ResMalloc(memorySize);
+			if (pModel)
+				ModelFromDisk(pModel, pData, size);
+			pResMem->ResFree(pData);
+			pData = pModel;
+			size = memorySize;
+		}
+#endif
 		if (pSize)
 			*pSize = size;
-		if (pData)
-			ModelFromDisk(pData, size);
 		return pData;
 	}
 };

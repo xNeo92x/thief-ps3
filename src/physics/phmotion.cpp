@@ -43,6 +43,12 @@ cPlayerMotion::cPlayerMotion()
       mx_zero_vec(&m_targOffset[i]);
    }
 
+   // Activate() does nothing if the motion is the active one, so these must
+   // not depend on what the memory held before.
+   m_activeMotion = kMoInvalid;
+   m_timeDuration = 0;
+   m_timeHoldLength = 0;
+   m_timeActive = 0;
    Activate(kMoNormal);
    SetRest(kMoNormal);
 }

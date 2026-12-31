@@ -53,7 +53,8 @@ typedef struct torso_frame
 #define NUM_LIMB_SEGS           16
 #define NUM_LIMB_JOINTS	(NUM_LIMB_SEGS+1)
 
-typedef struct limb
+// The record in the .cal files and savegames.
+typedef struct limb_disk
 {
    int			torso_id;			// which torso does this limb hang off?
 
@@ -68,15 +69,33 @@ typedef struct limb
 
    // Seg lengths for scaling unit vectors.
    mxs_real 	seg_len[NUM_LIMB_SEGS];
+} limb_disk;
+#pragma pack(pop)
+
+#ifdef DARK_PLATFORM_PS3
+// In memory the vectors are aligned: the PS3's processor cannot read unaligned
+// floats.
+#pragma pack(push, 4)
+typedef struct limb
+{
+   int         torso_id;
+   int         bend;
+   int         num_segments;
+   short       joint_id[NUM_LIMB_JOINTS];
+   mxs_vector  seg[NUM_LIMB_SEGS];
+   mxs_real    seg_len[NUM_LIMB_SEGS];
 } limb;
 #pragma pack(pop)
+#else
+typedef limb_disk limb;
+#endif
 
 #ifdef __cplusplus
 static_assert(sizeof(torso) == 268, "torso records use the legacy packed file layout");
-static_assert(sizeof(limb) == 302, "limb records use the legacy packed file layout");
+static_assert(sizeof(limb_disk) == 302, "limb records use the legacy packed file layout");
 #else
 _Static_assert(sizeof(torso) == 268, "torso records use the legacy packed file layout");
-_Static_assert(sizeof(limb) == 302, "limb records use the legacy packed file layout");
+_Static_assert(sizeof(limb_disk) == 302, "limb records use the legacy packed file layout");
 #endif
 
 //

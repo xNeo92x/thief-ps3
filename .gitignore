@@ -89,6 +89,7 @@ redist
 
 # PS3 port
 /build-ps3/
+/build-align/
 /build-pc/
 /tools/ps3/local.sh
 *.self

@@ -1204,6 +1204,36 @@ static void InitMotorState(sMotorState *pMotorState)
    pMotorState->ballisticRefCount=0;
 }
 
+// The limbs of the files are packed, those in memory are not (on the PS3).
+static void LimbFromDisk(limb *pLimb, const limb_disk *pDisk)
+{
+   memcpy(pLimb,pDisk,offsetof(limb_disk,seg));
+   memcpy(pLimb->seg,&pDisk->seg,sizeof(pDisk->seg));
+   memcpy(pLimb->seg_len,&pDisk->seg_len,sizeof(pDisk->seg_len));
+}
+
+static void ReadLimbs(fCreatureReadWrite func, limb *pLimbs, int nLimbs)
+{
+   limb_disk disk;
+   for (int i=0; i<nLimbs; i++)
+   {
+      func(&disk,sizeof(disk),1);
+      LimbFromDisk(&pLimbs[i],&disk);
+   }
+}
+
+static void WriteLimbs(fCreatureReadWrite func, const limb *pLimbs, int nLimbs)
+{
+   limb_disk disk;
+   for (int i=0; i<nLimbs; i++)
+   {
+      memcpy(&disk,&pLimbs[i],offsetof(limb_disk,seg));
+      memcpy(&disk.seg,pLimbs[i].seg,sizeof(disk.seg));
+      memcpy(&disk.seg_len,pLimbs[i].seg_len,sizeof(disk.seg_len));
+      func(&disk,sizeof(disk),1);
+   }
+}
+
 // always does something safe, even if it can't find correct lengths values
 static void GetLengths(ObjID obj_id, const sCreatureDesc *pCDesc,torso *pTorsos,limb *pLimbs,float *pScale)
 {
@@ -1246,9 +1276,14 @@ static void GetLengths(ObjID obj_id, const sCreatureDesc *pCDesc,torso *pTorsos,
       memcpy(pTorsos,pCur,nTorsos*sizeof(torso));
       DiskOrder(pTorsos,nTorsos);
       pCur+=(nTorsos*sizeof(torso));
-      memcpy(pLimbs,pCur,nLimbs*sizeof(limb));
-      DiskOrder(pLimbs,nLimbs);
-      pCur+=(nLimbs*sizeof(limb));
+      for (int i=0; i<nLimbs; i++)
+      {
+         limb_disk disk;
+         memcpy(&disk,pCur+i*sizeof(disk),sizeof(disk));
+         DiskOrder(&disk);
+         LimbFromDisk(&pLimbs[i],&disk);
+      }
+      pCur+=(nLimbs*sizeof(limb_disk));
       *pScale=DiskFloat(pCur);
    } else
    {
@@ -1428,7 +1463,7 @@ cCreature::cCreature(int type, ObjID objID, fCreatureReadWrite func, int version
          lengths.pLimbs = new limb[lengths.nLimbs];
 
          func(lengths.pTorsos, sizeof(torso),lengths.nTorsos);
-         func(lengths.pLimbs, sizeof(limb),lengths.nLimbs);
+         ReadLimbs(func, lengths.pLimbs, lengths.nLimbs);
          func(&lengths.primScale, sizeof(float), 1);
 
          break;
@@ -1492,7 +1527,7 @@ cCreature::cCreature(int type, ObjID objID, fCreatureReadWrite func, int version
          // old torso has one fewer fixed point
          func(lengths.pTorsos, sizeof(torso)-((sizeof(mxs_vector)+sizeof(int)) * 13),lengths.nTorsos);
          // old torso has one fewer limb seg
-         func(lengths.pLimbs, sizeof(limb)-((sizeof(short)+sizeof(mxs_vector)+sizeof(mxs_real)) * 13),lengths.nLimbs);
+         func((limb_disk *)lengths.pLimbs, sizeof(limb_disk)-((sizeof(short)+sizeof(mxs_vector)+sizeof(mxs_real)) * 13),lengths.nLimbs);
          func(&lengths.primScale, sizeof(float), 1);
 
          break;
@@ -1703,7 +1738,7 @@ void cCreature::Write(fCreatureReadWrite func)
    func(&m_sMultiped.num_torsos,sizeof(m_sMultiped.num_torsos),1);
    func(&m_sMultiped.num_limbs,sizeof(m_sMultiped.num_limbs),1);
    func(m_pTorsos, sizeof(*m_pTorsos),m_sMultiped.num_torsos);
-   func(m_pLimbs, sizeof(*m_pLimbs),m_sMultiped.num_limbs);
+   WriteLimbs(func, m_pLimbs, m_sMultiped.num_limbs);
    func(&m_PrimScale, sizeof(m_PrimScale), 1);
 
    // Write tracking stuff

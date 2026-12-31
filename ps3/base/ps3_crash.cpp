@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include <lv2/process.h>
+#include <ppu-asm.h>
 #include <sys/dbg.h>
 #include <sys/systime.h>
 #include <sys/thread.h>
@@ -77,11 +78,16 @@ void OnException(u64 cause, sys_ppu_thread_t thread, u64 dar)
 
 extern "C" void Ps3CrashInit(void)
 {
-   if (sysModuleLoad(SYSMODULE_LV2DBG) != 0)
-      return;
-   if (sysDbgInitializePPUExceptionHandler(100) != 0)
-      return;
-   sysDbgRegisterPPUExceptionHandler(OnException, 0);
+   int result = sysModuleLoad(SYSMODULE_LV2DBG);
+   if (result == 0)
+      result = sysDbgInitializePPUExceptionHandler(100);
+   if (result == 0)
+      // The library passes the pointer on as it is, and the system expects a
+      // 32-bit function descriptor.
+      result = sysDbgRegisterPPUExceptionHandler(
+         (dbg_exception_handler_t)(uintptr_t)__get_opd32(OnException), 0);
+   if (result != 0)
+      Ps3Log("[crash] no crash reports: %08x\n", result);
 }
 
 extern "C" void Ps3Backtrace(const char *reason)

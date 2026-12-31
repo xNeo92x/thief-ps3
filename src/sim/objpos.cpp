@@ -76,8 +76,13 @@ public:
    {
       Position pos = *(Position*)val.value;
       pos.loc.cell = pos.loc.hint = CELL_INVALID; 
-      return cClassDataOps<sPropPos>::Write(sDatum(&pos),file); 
+      if (file->Write((const Position*)&pos,POSITION_DISK_SIZE) == POSITION_DISK_SIZE)
+         return S_OK;
+      return E_FAIL;
    }
+
+   STDMETHOD_(long,BlockSize)(sDatum ) { return POSITION_DISK_SIZE; }
+   STDMETHOD_(int,Version)() { return POSITION_DISK_SIZE; }
 }; 
 
 class cPosStore : public cArrayPropertyStore<cPosOps>

@@ -85,6 +85,10 @@ static void AllocMemBuf(ulong n)
    // 64-bit pointers make the reconstructed world representation larger.
    n += n / 2;
 #endif
+#ifdef DARK_PLATFORM_PS3
+   // Lightmap entries take 4 bytes instead of 2, and every block is aligned.
+   n *= 2;
+#endif
    MemBuf.buf = new uchar[n]; 
    MemBuf.size = n; 
 #endif
@@ -97,6 +101,10 @@ static void AllocMemBuf(ulong n)
 
 static void* wrAlloc(ulong size)
 {
+#ifdef DARK_PLATFORM_PS3
+   // An unaligned float ends the thread on the PS3, see docs/ps3-port.md.
+   size = (size + 15) & ~15u;
+#endif
    if (MemBuf.next == NULL || MemBuf.buf == NULL)
       return DoMalloc(size);
    // Do not return the arena's one-past-end pointer.  wrFree uses the usual

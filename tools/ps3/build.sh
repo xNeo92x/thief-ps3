@@ -3,8 +3,9 @@
 set -e
 . "$(dirname "$0")/env.sh"
 if [ ! -f "$build/build.ninja" ]; then
+  check=OFF; [ "${PS3_BUILD:-}" = build-align ] && check=ON
   cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$root/cmake/ps3.toolchain.cmake" -DPS3DEV="$PS3DEV" \
-    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DPS3_CHECK_ALIGNMENT=$check
 fi
 cmake --build "$build" ${1:+--target "$@"}
