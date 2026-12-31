@@ -42,13 +42,41 @@ is visible.
   memory, drawn in batches by texture and lightmap page, base texture times
   lightmap in one pass. Models are transformed and lit in vertex programs.
 - **Picture.** 3D is drawn at 1920x1080 with a real 16:9 view. The engine's 2D
-  canvas (menus, HUD) keeps its logical size and is scaled by the RSX.
+  canvas for the HUD has 960x540 points, which the RSX doubles; the menus have
+  640x480. The size is fixed: when the game mode had to change it, it started
+  twice, and the second start ended the ambient sounds.
 - **Flips** are commands in the RSX's command buffer. Requesting them from the
   vblank handler gave 30 fps on the console: a request made in the vblank only
   takes effect in the next one.
-- **Sound** is mixed on an SPU.
+- **Sound** is mixed on an SPU, see below.
+- **Clock.** The engine's milliseconds count from the start of the program (from
+  10,000 on, because 0 means "long ago" in places). The console's own uptime does
+  not fit into the engine's floats after some days.
 - **Memory.** Textures, lightmaps, buffers and geometry live in video memory.
   Main memory is large enough to keep a mission's data loaded.
+
+## Sound
+
+One SPU mixes everything; the PPU only says what is to be heard.
+
+- The audio port is a ring of 8 blocks with 256 stereo frames (5.3 ms) at
+  48 kHz. A thread (`ps3/sound/sound_out.cpp`) wakes up once per block, collects
+  what the SPU has played and hands it the next job. The SPU
+  (`ps3/sound/spu_mixer.c`) mixes straight into the port's block: up to 64
+  voices, an 8-point filter for the pitch, a low-pass per voice, one reverb, a
+  limiter. Volume changes are spread over a block, so that nothing clicks.
+- `ps3/engine/ps3_sound.cpp` puts the engine's mixer and sample classes on top.
+  ADPCM is decoded by the PPU when a sound is loaded; long sounds are streamed
+  through a ring of 0.5 to 1 second.
+- The game plays up to 32 sounds at once. `dark.cfg` asks for 8, which suited the
+  sound cards of 1998; the audio options change it.
+
+Measured on the console: 6-9 us per block for one voice, 70 us for the reverb,
+560 us for 54 voices (10 % of one SPU), 15-45 us on the PPU. In the mission 4 to
+6 sounds play at a time, 35-50 us per block, and no block came too late.
+
+Sounds are still read from the hard disk in the game thread when they start,
+which can cost a frame.
 
 ## Tools
 
@@ -59,24 +87,51 @@ is visible.
 | `tools/ps3/ps3.py run target` | uploads to the console, starts it, prints its log |
 | `tools/ps3/console.py` | remote console: log and commands over TCP port 9460 |
 | `tools/ps3/addr2line.sh target address...` | names the functions of a crash report |
+| `tools/ps3/pctests/run.sh` | tests of the aim assist's arithmetic, on the PC |
+| `tools/ps3/soundcheck.py folder` | checks the recordings `ps3_hwtest` makes of the mixer |
 
 `tools/ps3/env.sh` explains the settings (toolchain folder, console address).
 
 The emulator is good for finding errors early, not for speed: it is faster than
-the console in most things and more forgiving in others.
+the console in most things and more forgiving in others. It is silent, and so is
+the console when a test runs there (`ps3.py run`, except with `-s` or `-k`).
 
-## State (2026-12-31)
+A running game takes commands over the remote console or with `-c`: pictures,
+pad and stick movements, sound recordings (`ps3/engine/ps3_events.cpp`). Builds
+with `DARK_TEST_COMMANDS` (on by default for the PS3) also bring the player to a place,
+follow objects and send script messages (`ps3/engine/ps3_test.cpp`).
 
-**Runs on the console:** the start room of the training mission (`MISS1.MIS`)
-at 1920x1080: 59.9 fps, 13.4 ms of work on the PPE and 8.5-9.3 ms on the RSX per
-frame, 45 seconds without an error. Two dips to 52-54 fps while textures were
-loaded. This is still the engine's own drawing code behind a plain RSX backend.
+## State (2027-01-01)
+
+**Runs on the console:** the training mission (`MISS1.MIS`) at 1920x1080 with
+sound. Start room: 59.9 fps, 10.8 ms of work on the PPE and 7 ms on the RSX per
+frame. Sword fight and archery in the yard: mostly 57-60 fps; single frames are
+lost when textures or sounds are loaded. Movement, bow, aim assist and the
+training's voices work; the menus with the D-pad have only been tried in the
+emulator. This is still the engine's own drawing code behind a plain RSX backend.
 The PPE needs about six times as long as the PC in the emulator, so the start of
 `MISS2.MIS` (2.9-3.5 ms there) will probably miss 60 fps (estimate, not measured).
 
-**Checked in the emulator only:** the controls (bow with L2/R2, aim assist
-`bow_aim_assist` 0..2 and `bow_aim_speed`, menus with the D-pad). The aim assist
-has only been tried without a target.
+**Aim assist** (`src/dark/bowaim.h` the arithmetic, `bowaim.cpp` the engine's
+side; settings `bow_aim_assist` 0..2 and `bow_aim_speed`): with the bow raised
+the view is drawn to the middle of a target near it and stays there while the
+target moves or the player walks past. Pushing the stick away loosens the hold. A
+released arrow leaves in the direction that hits the middle, and in flight it is
+still turned by up to 6 degrees if the target does not go on as it did. On the
+console the arrows hit a standing target 0.00-0.04 ft and a fighting one
+0.03-0.16 ft from the middle of the body (its radius is 1.1 ft). Each shot leaves
+a line `[aim]` in the log.
+
+**Errors of the engine fixed on the way**
+
+- AIs walked in circles before their destination if the last piece of their path
+  was hidden from the place they had reached beside it (`cAIPath::UpdateTargetEdge`).
+  The sparring partner of the training mission never arrived. The unchanged engine
+  does the same on the PC.
+
+**Behaviour that looks like an error but is the engine's own:** a sword that hits
+the player jerks the head in the direction of the blade (`weapreac.cpp`). If the
+head bumps into the attacker while it does, the player is thrown several feet.
 
 **Found out on the way**
 
@@ -93,19 +148,10 @@ has only been tried without a target.
   database was compared with the PC version after loading.
 - The engine is built with `-ffp-contract=off`, so that it rounds like the PC.
 
-**Sound, begun:** `ps3/sound` holds the mixer for one SPU (64 voices, resampling
-to 48 kHz, low-pass, reverb, limiter; `mix.h` is its interface). It compiles, but
-has never run and is not part of the build yet. Missing:
+**Next**
 
-1. The PPU side: a thread that waits for the audio port's event, collects the
-   results of the last job and signals the next one. Free a sound's buffer only
-   after the last job that used it. A ring needs a gap before the read position,
-   because the filter reads 3 frames back.
-2. `ps3/engine/ps3_sound.cpp`: the engine's mixer and sample classes on top
-   (model: `libsrc/sound/openal.cpp`); now a stub without sound.
-3. Byte order: 16-bit PCM data and the first sample in each ADPCM block
-   (`libsrc/sndutil/imaadpcm.cpp`), songs (`songfile.cpp`), schemas.
-
-**After that:** an own world renderer (static vertex buffers, texture and
-lightmap in one pass, transform and lighting on the RSX), because the PPE is the
-narrow place; then the controls on the console, other missions, savegames.
+1. An own world renderer (static vertex buffers, texture and lightmap in one
+   pass, transform and lighting on the RSX), because the PPE is the narrow place.
+2. Sounds and textures read ahead by a thread of their own instead of in the game
+   thread.
+3. Other missions, savegames, brightness, movies.

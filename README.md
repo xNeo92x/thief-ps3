@@ -3,9 +3,9 @@
 A native PlayStation 3 port of the Dark Engine, made to run *Thief Gold* from
 your own copy of the game.
 
-**Status: early work in progress.** The training mission starts on the console
-and its first room runs at 60 frames per second in 1920x1080. There is no sound
-yet, and larger levels will still be slower. See
+**Status: early work in progress.** The training mission runs on the console in
+1920x1080 with sound, mostly at 60 frames per second. Larger levels have not been
+tried there yet and will probably be slower. See
 [docs/ps3-port.md](docs/ps3-port.md) for the design, the measurements and the
 current state.
 
@@ -31,7 +31,7 @@ current state.
 
 ```sh
 git submodule update --init 3rdparty/zlib 3rdparty/libpng 3rdparty/ogg \
-  3rdparty/vorbis 3rdparty/squirrel
+  3rdparty/vorbis 3rdparty/squirrel 3rdparty/tracy
 export PS3DEV=$HOME/ps3dev        # where the ps3dev toolchain is
 tools/ps3/build.sh
 ```
