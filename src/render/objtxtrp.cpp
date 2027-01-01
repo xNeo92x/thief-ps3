@@ -250,6 +250,16 @@ IRes **ObjTxtReplaceForObj(ObjID obj)
       return txtReplData->pTxt;
 }
 
+#ifdef DARK_PLATFORM_PS3
+void ObjTxtReplaceEach(void (*visit)(IRes *texture))
+{
+   for (cObjTxtIter iter = g_ObjTxtReplaceTable.Iter(); !iter.Done(); iter.Next())
+      for (int i = 0; i < MAX_REPL_TXT; i++)
+         if (iter.Value()->pTxt[i])
+            visit(iter.Value()->pTxt[i]);
+}
+#endif
+
 ///////////////////
 // cleanup/access of the data
 

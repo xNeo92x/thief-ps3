@@ -264,6 +264,29 @@ void ml_multi_light_cback(int num, float *out, ulong *norm,
    }
 }
 
+void ml_multi_get_lights(mls_light_setup *setup)
+{
+   setup->near_lights = world_light_data;
+   setup->far_lights = &world_light_data[MAX_LIGHTS-1];
+   setup->num_near = setup->num_far = 0;
+   if (mld_multi_unlit)
+   {
+      mx_mk_vec(&setup->ambient, mld_multi_bright_max, mld_multi_bright_max, mld_multi_bright_max);
+      return;
+   }
+#ifdef RGB_LIGHTING
+   setup->ambient.x = multi_rgb_ambient.x + mld_multi_hilight;
+   setup->ambient.y = multi_rgb_ambient.y + mld_multi_hilight;
+   setup->ambient.z = multi_rgb_ambient.z + mld_multi_hilight;
+#else
+   setup->ambient.x = setup->ambient.y = setup->ambient.z = multi_ambient + mld_multi_hilight;
+#endif
+   if (mld_multi_ambient_only)
+      return;
+   setup->num_near = num_near_light;
+   setup->num_far = num_far_light;
+}
+
 void ml_multi_light_obj(int which)
 {
    light_invalid = TRUE;

@@ -51,13 +51,25 @@ void Ps3SceneAddLight(unsigned char *target, const unsigned char *source, int by
 // R, G, B, A bytes, "size" texels wide and high.
 int Ps3SceneCreateSky(const unsigned char *const faces[6], int size);
 
-// False if nothing can be drawn now.
-int Ps3SceneBegin(const sPs3View *view);
+// What is closer to the eye than the near plane is drawn a second time, before the rest:
+// in a layer of the depth in front of everything else, which has its own planes. Only
+// what is at most PS3_NEAR_REACH away from the eye needs it: the corners of the screen
+// see the near plane at 1.52 times its distance.
+#define PS3_NEAR_PLANE 0.1f
+#define PS3_NEAR_REACH 0.17f
+#define PS3_NEAREST 0.002f
+// The view's depth for this layer. It overlaps a little with the rest.
+#define PS3_NEAR_END (PS3_NEAR_PLANE * 1.002f)
+#define PS3_NEAR_DEPTH_SCALE (PS3_NEAR_END / (PS3_NEAR_END - PS3_NEAREST))
+#define PS3_NEAR_DEPTH_OFFSET (PS3_NEAREST * PS3_NEAR_DEPTH_SCALE)
+
+// False if nothing can be drawn now. With "near" TRUE the layer before the near plane.
+int Ps3SceneBegin(const sPs3View *view, int near);
 void Ps3SceneDrawWorld(const sPs3WorldBatch *batches, int count);
 // The polygons through which the sky is seen. They hide what is behind them, but
 // their depth is that of the sky afterwards. With "cube" FALSE they are black.
 void Ps3SceneDrawSky(const unsigned *ranges, int count, int fog, int cube);
-// Water: blended, without lightmaps.
+// Water: blended, without lightmaps. After Ps3SceneBegin(), like the others.
 void Ps3SceneDrawWater(const sPs3WorldBatch *batch);
 
 #ifdef __cplusplus

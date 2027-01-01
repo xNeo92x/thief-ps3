@@ -55,6 +55,12 @@ EXTERN void PushBriefingMovieMode(int mission);
 EXTERN void PushMovieOrBookMode(const char* fname); 
 
 //
+// The game was started right in a mission ("quickstart"): goes on from there as if the
+// loop had led to it. Otherwise a saved game does not contain the mission.
+//
+EXTERN void MissionLoopEnterMission(int mission);
+
+//
 // Is difficulty frozen
 //
 EXTERN BOOL CanChangeDifficultyNow(void); 

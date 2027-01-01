@@ -41,6 +41,20 @@
 // Must be last:
 #include <dbmem.h>
 
+// The values of a message lie at any address. Not every processor can read or
+// write a float there.
+static inline float ReadFloat(const void *ptr)
+{
+   float value;
+   memcpy(&value, ptr, sizeof(value));
+   return value;
+}
+
+static inline void WriteFloat(void *ptr, float value)
+{
+   memcpy(ptr, &value, sizeof(value));
+}
+
 //////////
 //
 // STATIC STUFF
@@ -544,7 +558,7 @@ BOOL cNetMsg::MarshalArguments(va_list pArgs, ObjID *objPlayer, uint *size)
          }
 
          case kNMPT_Float:
-            *((float *) ptr) = (float) va_arg(pArgs, double);
+            WriteFloat(ptr, (float) va_arg(pArgs, double));
             ptr += sizeof(float);
             break;
 
@@ -619,7 +633,7 @@ BOOL cNetMsg::MarshalArguments(va_list pArgs, ObjID *objPlayer, uint *size)
                   break;
                }
                case kMT_Float:
-                  *((float *) ptr) = (float) parm;
+                  WriteFloat(ptr, (float) parm);
                   ptr += sizeof(float);
                   break;
                case kMT_String:
@@ -980,7 +994,7 @@ BOOL cNetMsg::UnmarshalParams(uchar *ptr, ObjID fromPlayer, ObjID *pForwardTo)
                   break;
                }
                case kMT_Float:
-                  *parm = *((float *) ptr);
+                  *parm = ReadFloat(ptr);
                   ptr += sizeof(float);
                   break;
                case kMT_String:

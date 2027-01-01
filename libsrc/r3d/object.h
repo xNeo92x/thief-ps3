@@ -37,6 +37,9 @@ EXTERN void r3_end_object();
 // meaning this is non-orthogonal, beware
 EXTERN void r3_rotate_o2c(mxs_vector *dst,mxs_vector *src);
 
+// from object to world space, for the current object
+EXTERN mxs_trans *r3_get_object_trans(void);
+
 EXTERN void r3_transform_o2w(mxs_vector *dst, mxs_vector *src);
 EXTERN void r3_rotate_o2w(mxs_vector *dst, mxs_vector *src);
 

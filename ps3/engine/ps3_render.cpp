@@ -14,6 +14,7 @@
 
 #include <debug_text.h>
 #include <ps3_base.h>
+#include <ps3_profile.h>
 #include <rsx_device.h>
 #include <tracy/Tracy.hpp>
 
@@ -108,6 +109,17 @@ struct sBound
    u32 vertices;
 } s_bound;
 
+// Grows whenever the RSX's state changes, see Ps3RenderBeginDirect().
+unsigned s_stateNumber = 1;
+const void *s_directUser;
+unsigned s_directNumber;
+
+void ForgetState()
+{
+   s_bound.valid = false;
+   ++s_stateNumber;
+}
+
 // Triangles waiting to be drawn with the same state.
 sVertex *s_batch;
 u32 s_batchOffset;
@@ -122,7 +134,7 @@ struct sStatistics
 {
    u32 draws, vertices, uploads;
    u32 memory; // the most of a frame, see FrameAlloc()
-   float cpu, wait, gpu;
+   float cpu, wait, gpu, longest;
    u32 frames, late;
 } s_statistics;
 
@@ -282,8 +294,13 @@ void FillTexture(sTexture *texture, std::vector<u32> &pixels)
    int width = texture->width, height = texture->height;
    if (PowerOfTwo(width) && PowerOfTwo(height))
       SpreadColors(pixels.data(), width, height);
-   u32 *target = (u32 *)texture->memory;
-   std::vector<u32> next;
+   // The texels do not follow each other: that would be slow in video memory.
+   static std::vector<u32> texels, next;
+   u32 count = 0;
+   for (int level = 0; level < texture->levels; ++level)
+      count += (width >> level ? width >> level : 1) * (height >> level ? height >> level : 1);
+   texels.resize(count);
+   u32 *target = texels.data();
    for (int level = 0; level < texture->levels; ++level)
    {
       MakeSwizzle(width, height, tableX, tableY);
@@ -301,6 +318,7 @@ void FillTexture(sTexture *texture, std::vector<u32> &pixels)
          height = height > 1 ? height / 2 : 1;
       }
    }
+   memcpy(texture->memory, texels.data(), texels.size() * 4);
 }
 
 sTexture *MakeTexture(int width, int height, bool mipmaps)
@@ -407,7 +425,7 @@ void EnsureCleared()
    s_cleared = true;
    rsxSetScissor(Context(), 0, 0, kWidth, kHeight);
    Clear(kClearAll);
-   s_bound.valid = false;
+   ForgetState();
 }
 
 // Floors seen at a flat angle stay sharp with more than one sample.
@@ -426,13 +444,20 @@ void BindTexture(u8 unit, const sTexture *texture, bool wrap, bool smooth)
    rsxTextureWrapMode(context, unit, mode, mode, mode, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
 }
 
+void SetViewport(const sViewport &view, ePs3DepthLayer layer)
+{
+   static const f32 depth[][2] = {{0.0f, 1.0f / 128}, {1.0f / 128, 1.0f / 64}, {1.0f / 64, 1.0f / 32},
+      {1.0f / 32, 1.0f}};
+   const f32 near = depth[layer][0], far = depth[layer][1];
+   const f32 scale[4] = {view.width * 0.5f, view.height * -0.5f, far - near, 0.0f};
+   const f32 offset[4] = {view.x + view.width * 0.5f, view.y + view.height * 0.5f, near, 0.0f};
+   rsxSetViewport(Context(), (u16)view.x, (u16)view.y, (u16)view.width, (u16)view.height, near, far, scale, offset);
+}
+
 void SetViewport(const sViewport &view)
 {
-   gcmContextData *context = Context();
-   const f32 scale[4] = {view.width * 0.5f, view.height * -0.5f, 1.0f, 0.0f};
-   const f32 offset[4] = {view.x + view.width * 0.5f, view.y + view.height * 0.5f, 0.0f, 0.0f};
-   rsxSetViewport(context, (u16)view.x, (u16)view.y, (u16)view.width, (u16)view.height, 0.0f, 1.0f, scale, offset);
-   rsxSetScissor(context, (u16)view.x, (u16)view.y, (u16)view.width, (u16)view.height);
+   SetViewport(view, kPs3DepthScene);
+   rsxSetScissor(Context(), (u16)view.x, (u16)view.y, (u16)view.width, (u16)view.height);
 }
 
 void SetBlend(u8 mode)
@@ -543,6 +568,7 @@ void Apply(int program)
       old.smooth[unit] = smooth[unit];
    }
    s_bound.valid = true;
+   ++s_stateNumber;
 }
 
 void FlushBatch()
@@ -602,15 +628,22 @@ u32 Expand555(u32 value)
    return 0xff000000u | (r * 255 / 31) << 16 | (g * 255 / 31) << 8 | b * 255 / 31;
 }
 
+// The rows of a canvas follow each other in memory: fetching far ahead pays, since a
+// line of 128 bytes takes as long as 450 instructions to arrive.
+constexpr size_t kAhead = 1024;
+
 bool SameBytes(const u8 *a, const u8 *b, size_t length)
 {
    const u64 *x = (const u64 *)a, *y = (const u64 *)b;
    size_t i = 0;
-   for (; i + 32 <= length; i += 32, x += 4, y += 4)
+   for (; i + 128 <= length; i += 128, x += 16, y += 16)
    {
-      __builtin_prefetch((const u8 *)x + 256);
-      __builtin_prefetch((const u8 *)y + 256);
-      if (((x[0] ^ y[0]) | (x[1] ^ y[1]) | (x[2] ^ y[2]) | (x[3] ^ y[3])) != 0)
+      __builtin_prefetch((const u8 *)x + kAhead);
+      __builtin_prefetch((const u8 *)y + kAhead);
+      u64 different = 0;
+      for (int k = 0; k < 16; k += 4)
+         different |= (x[k] ^ y[k]) | (x[k + 1] ^ y[k + 1]) | (x[k + 2] ^ y[k + 2]) | (x[k + 3] ^ y[k + 3]);
+      if (different)
          return false;
    }
    return memcmp(a + i, b + i, length - i) == 0;
@@ -620,9 +653,15 @@ bool AnyByte(const u8 *a, size_t length)
 {
    const u64 *x = (const u64 *)a;
    size_t i = 0;
-   for (; i + 32 <= length; i += 32, x += 4)
-      if ((x[0] | x[1] | x[2] | x[3]) != 0)
+   for (; i + 128 <= length; i += 128, x += 16)
+   {
+      __builtin_prefetch((const u8 *)x + kAhead);
+      u64 any = 0;
+      for (int k = 0; k < 16; k += 4)
+         any |= x[k] | x[k + 1] | x[k + 2] | x[k + 3];
+      if (any)
          return true;
+   }
    for (; i < length; ++i)
       if (a[i])
          return true;
@@ -666,7 +705,8 @@ bool CaptureCanvas(const void *pixels, int width, int height, int rowBytes, int 
    {
       const u8 *source = (const u8 *)pixels + (size_t)y * rowBytes;
       u8 *copy = canvas.copy.data() + y * stride;
-      if (SameBytes(source, copy, bytes))
+      // Most rows of the HUD are empty, and were so before.
+      if (canvas.rowUsed[y] ? SameBytes(source, copy, bytes) : !AnyByte(source, bytes))
          continue;
       memcpy(copy, source, bytes);
       canvas.rowGeneration[y] = canvas.generation;
@@ -772,7 +812,7 @@ void DrawPicture(const sTexture *texture, const sViewport &view, float v0, float
       v[i].uv0[0] = right ? 1.0f : 0.0f;
       v[i].uv0[1] = vertical;
    }
-   s_bound.valid = false;
+   ForgetState();
    for (u8 i = 0; i < 16; ++i)
       rsxBindVertexArrayAttrib(context, i, 0, 0, 0, 0, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
    SetViewport(view);
@@ -920,36 +960,45 @@ void DumpCanvas(const char *file)
    Ps3Log("[canvas] %s\n", name);
 }
 
+// Logs what the frames since the last time were like.
+u64 s_statisticsStart;
+
+void PrintStatistics()
+{
+   const u64 now = Ps3Ticks();
+   sStatistics &stats = s_statistics;
+   if (s_statisticsStart && stats.frames)
+   {
+      const float seconds = Ps3TicksToMs(now - s_statisticsStart) * 0.001f;
+      const float n = 1.0f / stats.frames;
+      const struct mallinfo heap = mallinfo();
+      Ps3Log("[frames] %.1f fps, cpu %.1f ms (longest %.1f), gpu %.1f ms, wait %.1f ms, late %u, draws %u, "
+             "vertices %u, textures %u, frame memory %u KB, video free %u MB, memory free %u MB, heap %.1f MB, "
+             "%.1f of it free in %u pieces\n",
+         stats.frames / seconds, stats.cpu * n, stats.longest, stats.gpu * n, stats.wait * n, stats.late,
+         stats.draws / stats.frames, stats.vertices / stats.frames, stats.uploads, stats.memory >> 10,
+         VideoFreeBytes() >> 20, Ps3FreeMemory() >> 20, heap.arena / 1048576.0f, heap.fordblks / 1048576.0f,
+         (unsigned)heap.ordblks);
+   }
+   s_statisticsStart = now;
+   memset(&stats, 0, sizeof(stats));
+}
+
 void CountFrame()
 {
    const sFrameTimes &times = LastTimes();
    sStatistics &stats = s_statistics;
    stats.cpu += times.cpuMs;
+   if (stats.longest < times.cpuMs)
+      stats.longest = times.cpuMs;
    stats.wait += times.waitMs;
    stats.gpu += times.gpuMs;
    ++stats.frames;
    stats.late += times.vblanks > 1;
    if (stats.memory < FrameAllocUsed())
       stats.memory = FrameAllocUsed();
-   static u64 last;
-   const u64 now = Ps3Ticks();
-   if (now - last < (u64)PS3_TIMEBASE_HZ * 5)
-      return;
-   if (last && stats.frames)
-   {
-      const float seconds = Ps3TicksToMs(now - last) * 0.001f;
-      const float n = 1.0f / stats.frames;
-      const struct mallinfo heap = mallinfo();
-      Ps3Log("[frames] %.1f fps, cpu %.1f ms, gpu %.1f ms, wait %.1f ms, late %u, draws %u, vertices %u, "
-             "textures %u, frame memory %u KB, video free %u MB, memory free %u MB, heap %.1f MB, %.1f of it free "
-             "in %u pieces\n",
-         stats.frames / seconds, stats.cpu * n, stats.gpu * n, stats.wait * n, stats.late, stats.draws / stats.frames,
-         stats.vertices / stats.frames, stats.uploads, stats.memory >> 10, VideoFreeBytes() >> 20,
-         Ps3FreeMemory() >> 20,
-         heap.arena / 1048576.0f, heap.fordblks / 1048576.0f, (unsigned)heap.ordblks);
-   }
-   last = now;
-   memset(&stats, 0, sizeof(stats));
+   if (Ps3Ticks() - s_statisticsStart >= (u64)PS3_TIMEBASE_HZ * 5)
+      PrintStatistics();
 }
 
 void BeginRsxFrame()
@@ -959,7 +1008,7 @@ void BeginRsxFrame()
    rsxInvalidateVertexCache(Context());
    rsxInvalidateTextureCache(Context(), GCM_INVALIDATE_TEXTURE);
    s_cleared = false;
-   s_bound.valid = false;
+   ForgetState();
    s_batch = NULL;
    s_batchCount = s_batchCapacity = 0;
 }
@@ -967,6 +1016,7 @@ void BeginRsxFrame()
 void EndRsxFrame()
 {
    rsx::EndFrame();
+   Ps3WatchAlive();
    CountFrame();
    if (s_shotName[0])
       SaveScreenshot();
@@ -1026,6 +1076,16 @@ bool Ps3RenderCommand(const char *command, const char *arguments)
       DumpCanvas(*arguments ? arguments : "canvas");
       return true;
    }
+   if (!strcmp(command, "stats"))
+   {
+      PrintStatistics();
+      return true;
+   }
+   if (!strcmp(command, "gpu"))
+   {
+      rsx::HoldFrames(atoi(arguments) != 0);
+      return true;
+   }
    if (!strcmp(command, "aniso"))
    {
       const int samples = atoi(arguments);
@@ -1035,15 +1095,44 @@ bool Ps3RenderCommand(const char *command, const char *arguments)
    return false;
 }
 
-bool Ps3RenderBeginDirect()
+unsigned Ps3RenderBeginDirect(const void *user)
 {
    if (!s_frameActive || s_width <= 0)
-      return false;
+      return 0;
    FlushBatch();
    EnsureCleared();
-   SetViewport(GetViewport(s_width, s_height, false));
-   s_bound.valid = false;
-   return true;
+   if (s_directUser != user || s_directNumber != s_stateNumber)
+   {
+      SetViewport(GetViewport(s_width, s_height, false));
+      ForgetState();
+      s_directUser = user;
+      s_directNumber = s_stateNumber;
+   }
+   return s_directNumber;
+}
+
+void Ps3RenderGetScreen(int *width, int *height)
+{
+   *width = s_width;
+   *height = s_height;
+}
+
+void Ps3RenderSetScissor(float x0, float y0, float x1, float y1)
+{
+   const sViewport view = GetViewport(s_width, s_height, false);
+   const float scaleX = (float)view.width / s_width, scaleY = (float)view.height / s_height;
+   x0 = x0 < 0.0f ? 0.0f : x0;
+   y0 = y0 < 0.0f ? 0.0f : y0;
+   x1 = x1 > s_width ? (float)s_width : x1 < x0 ? x0 : x1;
+   y1 = y1 > s_height ? (float)s_height : y1 < y0 ? y0 : y1;
+   const int left = view.x + (int)(x0 * scaleX + 0.5f), top = view.y + (int)(y0 * scaleY + 0.5f);
+   const int right = view.x + (int)(x1 * scaleX + 0.5f), bottom = view.y + (int)(y1 * scaleY + 0.5f);
+   rsxSetScissor(Context(), (u16)left, (u16)top, (u16)(right - left), (u16)(bottom - top));
+}
+
+void Ps3RenderSetDepthLayer(ePs3DepthLayer layer)
+{
+   SetViewport(GetViewport(s_width, s_height, false), layer);
 }
 
 void Ps3RenderBindTexture(unsigned char unit, const void *texture, bool wrap)
@@ -1345,7 +1434,7 @@ int RenderBackendBeginScene(void)
       {
          rsxSetScissor(Context(), 0, 0, kWidth, kHeight);
          Clear(kClearAll);
-         s_bound.valid = false;
+         ForgetState();
       }
       else
          EnsureCleared();
@@ -1367,7 +1456,7 @@ void RenderBackendClearDepth(void)
    EnsureCleared();
    rsxSetScissor(Context(), 0, 0, kWidth, kHeight);
    Clear(kClearDepth);
-   s_bound.valid = false;
+   ForgetState();
 }
 
 static void ClearRect(int x0, int y0, int x1, int y1, u32 mask)
@@ -1387,7 +1476,7 @@ static void ClearRect(int x0, int y0, int x1, int y1, u32 mask)
    const int top = view.y + y0 * view.height / s_height, bottom = view.y + y1 * view.height / s_height;
    rsxSetScissor(Context(), (u16)left, (u16)top, (u16)(right - left), (u16)(bottom - top));
    Clear(mask);
-   s_bound.valid = false;
+   ForgetState();
 }
 
 void RenderBackendClearDepthRect(int x0, int y0, int x1, int y1)
@@ -1464,10 +1553,12 @@ void *RenderBackendCreateTexture(int width, int height, const void *rgba, int ro
    sTexture *texture = MakeTexture(width, height, PowerOfTwo(width) && PowerOfTwo(height));
    if (!texture)
       return NULL;
-   std::vector<u32> pixels;
+   PS3_ZONE("Texture upload");
+   static std::vector<u32> pixels;
    ToWords(rgba, width, height, rowBytes, pixels);
    FillTexture(texture, pixels);
    ++s_statistics.uploads;
+   PS3_ZONE_END();
    return texture;
 }
 
@@ -1485,7 +1576,7 @@ int RenderBackendUpdateTexture(void *texture, int width, int height, const void 
    *target = *fresh;
    VideoFree(old.memory);
    delete fresh;
-   s_bound.valid = false;
+   ForgetState();
    return 1;
 }
 

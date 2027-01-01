@@ -124,6 +124,10 @@ extern void set_mm_sort(bool);
 //#define CTIMER_ON
 #include <ctimer.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_model.h>
+#endif
+
 #include <dbmem.h>
 
 
@@ -1394,10 +1398,16 @@ static BOOL render_md(int idx, ObjID obj, int fragment, int color, uchar *clut)
    if ((m=(mds_model *)objmodelGetModel(idx))!=NULL)
    {
       mds_parm *parms=NULL;         // this should all be in a function call!
+      {
+      ZoneScopedN("Model parameters");
       if (m->parms)
          parms=getRendParms(obj,m);
       md_mat_colors_set(m);
+      }
+      {
+      ZoneScopedN("Model textures");
       objmodelSetupMdTextures(obj,m,idx);
+      }
 
       if (clut) start_md_clut(clut, obj);
 
@@ -1407,7 +1417,10 @@ static BOOL render_md(int idx, ObjID obj, int fragment, int color, uchar *clut)
       }
 
       nZBias = 0;
+      {
+      ZoneScopedN("Model bias");
       bZBias = ObjGetZBiasProp( obj, &nZBias );
+      }
 
       if( bZBias )
           lgd3d_push_zbias_i( nZBias );
@@ -1417,6 +1430,11 @@ static BOOL render_md(int idx, ObjID obj, int fragment, int color, uchar *clut)
       //if( bBumpIt )
       //    do something smart with it
 
+#ifdef DARK_PLATFORM_PS3
+      if (!clut && Ps3ModelDraw(idx,m,parms,rendobjScaleVec,obj_lighting_on))
+         ;
+      else
+#endif
       if (rendobjScaleVec==&rendobjUnitScale)
          loc_render_model(m,parms);
       else
@@ -2015,6 +2033,9 @@ static BOOL render_mesh(int idx, ObjID obj, int fragment,
             //if( bBumpIt )
             //    do something smart with it
 
+#ifdef DARK_PLATFORM_PS3
+            if (clut || !Ps3ModelDrawMesh(idx, m, pcustom))
+#endif
             mm_render_model(m, pcustom, g_MeshRenderFlags);
 
             MeshTexPostrender();
@@ -2424,6 +2445,11 @@ BOOL rendobj_core_render_object(ObjID obj, int fragment, int idx, uchar *clut,
    if (g_lgd3d)
       r3_use_lgd3d();
 
+#ifdef DARK_PLATFORM_PS3
+   // Particles have their own colours. Their groups move in every picture, and each
+   // time all lights around them would be tested for shadows.
+   if (objmodelGetModelType(idx) != OM_TYPE_PARTICLES)
+#endif
    {
       ZoneScopedN("Object lights");
       setup_object_lighting(obj, 0, 0);
@@ -2782,6 +2808,7 @@ static void rq_queue_object(ObjID obj, uchar *clut, ulong fragment)
       mxs_vector *pos = ObjPosGetLocVector(obj);
       Assert_(pos);
       p_elem->distance2 = mx_dist2_vec(pos, &portal_camera_loc);
+      p_elem->count = (ushort)rqd_tluc_objs;
    } else
       p_elem = &rqd_queue[rqd_num_objs++];
 
@@ -2816,10 +2843,14 @@ static void rq_queue_water_poly()
 
 // This is the qsort callback for comparing queued objects.
 // Is queued object i further from the camera than queued object j?
+// Flames and their smoke are at the same place: those stay in the order in which
+// they were queued, whatever else is in the queue.
 static int rq_alpha_compare(const void *elem_i, const void *elem_j)
 {
    rqs_elem *i = (rqs_elem *) elem_i;
    rqs_elem *j = (rqs_elem *) elem_j;
+   if (i->distance2 == j->distance2)
+      return (int)i->count - (int)j->count;
    return (i->distance2 > j->distance2)? 1 : -1;
 }
 

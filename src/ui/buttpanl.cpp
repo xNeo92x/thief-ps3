@@ -175,15 +175,10 @@ void cModalButtonPanel::cClient::PadNavFrame()
    for (int i = 0; i < n && cur < 0; ++i)
       if (mx >= rects[i].ul.x && mx < rects[i].lr.x && my >= rects[i].ul.y && my < rects[i].lr.y)
          cur = i;
-   if (cur < 0)
-   {
-      // Nothing selected yet: start at the top-left button.
-      PadWarpTo(rects[PadTopLeft(rects, n)]);
-      return;
-   }
-
-   const int cx = (rects[cur].ul.x + rects[cur].lr.x) / 2;
-   const int cy = (rects[cur].ul.y + rects[cur].lr.y) / 2;
+   // Nothing under the cursor (the button has gone, or the right stick moved it):
+   // go on from where it is.
+   const int cx = cur < 0 ? mx : (rects[cur].ul.x + rects[cur].lr.x) / 2;
+   const int cy = cur < 0 ? my : (rects[cur].ul.y + rects[cur].lr.y) / 2;
    const bool vertical = dir == kPadUp || dir == kPadDown;
    const int sign = (dir == kPadUp || dir == kPadLeft) ? -1 : 1;
    int best = -1, bestScore = 0, wrap = -1, wrapScore = 0;

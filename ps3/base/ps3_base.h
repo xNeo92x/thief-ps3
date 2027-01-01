@@ -68,6 +68,16 @@ void Ps3Backtrace(const char *reason);
 // Logs the reason and the call chain, then leaves the program.
 void Ps3Fatal(const char *format, ...) __attribute__((noreturn, format(printf, 1, 2)));
 
+// ---- Watching the engine's thread -----------------------------------------------
+
+// To be called by that thread in its outermost function. Without a sign of life for 15 s
+// its call chain is logged, and after 60 s the program ends.
+// tools/ps3/addr2line.sh turns the addresses into source lines.
+void Ps3WatchStart(void);
+void Ps3WatchStop(void);
+// For every picture and every piece of a file.
+void Ps3WatchAlive(void);
+
 // ---- System -------------------------------------------------------------------
 
 // Handles system events. Returns 0 once the user wants to leave the program.

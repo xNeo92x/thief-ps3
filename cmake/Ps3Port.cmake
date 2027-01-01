@@ -81,6 +81,17 @@ add_subdirectory(ps3)
 add_compile_options(-ffp-contract=off)
 add_subdirectory(libsrc)
 add_subdirectory(src)
+# A float at an address that is not a multiple of four ends the thread on the
+# PS3. GCC respects that in packed structures behind a pointer, but neither in
+# those on the stack nor after a memcpy(), unless it is told that the machine has
+# no unaligned accesses at all. tools/ps3/checkfloats.py finds the files that need
+# it.
+set_source_files_properties("${PROJECT_SOURCE_DIR}/libsrc/mp/mpinit.c"
+  TARGET_DIRECTORY dark_mp PROPERTIES COMPILE_OPTIONS "-mstrict-align")
+set_source_files_properties(
+  "${PROJECT_SOURCE_DIR}/src/framewrk/netmsg.cpp"
+  "${PROJECT_SOURCE_DIR}/src/sim/ghostrcv.cpp" "${PROJECT_SOURCE_DIR}/src/sim/ghostsnd.cpp"
+  TARGET_DIRECTORY dark_game_core PROPERTIES COMPILE_OPTIONS "-mstrict-align")
 if(PS3_CHECK_ALIGNMENT)
   # Too many checks for the table of contents of one file.
   set_source_files_properties(

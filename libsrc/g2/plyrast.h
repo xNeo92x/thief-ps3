@@ -6,11 +6,16 @@
 
 #include <fix.h>
 
+// The place of a scanline: an address, or a number for functions that draw whole
+// lines. Loops step on with p in both cases, so y has to be its lower half.
+#ifdef DARK_BIG_ENDIAN
+#define G2_SCANLINE union { uchar *p; struct { int y_pad[sizeof(uchar *) / sizeof(int) - 1]; int y; }; }
+#else
+#define G2_SCANLINE union { uchar *p; int y; }
+#endif
+
 typedef struct g2s_raster {
-   union {
-      uchar *p;
-      int y;
-   };
+   G2_SCANLINE;
    int x;
    int n;
    union {

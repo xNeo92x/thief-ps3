@@ -38,10 +38,7 @@ typedef struct right_edge {
 struct g2s_poly_params {
    g2s_raster_list raster_list;
    int raster_row;
-   union {
-      uchar *p;
-      int y;
-   };
+   G2_SCANLINE;
    union {
       int canvas_row;
       int dy;

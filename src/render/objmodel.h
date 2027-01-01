@@ -18,6 +18,11 @@
 
 #define MAX_OBJMODELS DARK_LIMIT_RUNTIME_MODEL_HANDLES
 
+#ifdef DARK_PLATFORM_PS3
+// Puts all loaded models and the textures of all objects into video memory.
+EXTERN void objmodelPrepareAll(void);
+#endif
+
 // ref counting for model loading
 EXTERN void  objmodelIncRef(int idx);
 EXTERN void  objmodelDecRef(int idx);

@@ -28,6 +28,8 @@
 #include <contentctx.h>
 #ifdef THIEF2_GAME
 #include <motmngr.h>
+#include <drkmislp.h>
+#include <drkmiss.h>
 #endif
 
 // must be last header
@@ -115,6 +117,10 @@ tResult LGAPI AppInit()
          mprintf("Unable to load mission '%s' (%s).\n",buf,load_var);
          return E_FAIL;
       }
+#ifdef THIEF2_GAME
+      if (quickstart && GetMissionData()->num > 0)
+         MissionLoopEnterMission(GetMissionData()->num);
+#endif
    }
    else if (!DarkContentShowPicker())
       dbBuildDefault();

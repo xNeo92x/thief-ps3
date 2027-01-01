@@ -79,8 +79,8 @@ public:
 
 
 
-   ulong LoadFlags(int mission); 
-   ulong LoadNextMission(int mission); 
+   static ulong LoadFlags(int mission); 
+   static ulong LoadNextMission(int mission); 
    const char* LoadEndMovie(int mission);
 
 protected:
@@ -685,6 +685,17 @@ void SetNextMission(int m)
 #ifdef THIEFTWODEMO
    gMissLoop.mission = 11;
 #endif
+}
+
+void MissionLoopEnterMission(int mission)
+{
+   gMissLoop.mission = mission;
+   gMissLoop.flags = cMissionLoopClient::LoadFlags(mission);
+   gMissLoop.next_mission = cMissionLoopClient::LoadNextMission(mission);
+   gMissLoop.state = gMissLoop.next_state = kBeginLoop;
+   backup_game(); // for a restart
+   gMissLoop.state = kSim;
+   gMissLoop.next_state = kStopSim;
 }
 
 static ScrnManContext mission_scrndata =

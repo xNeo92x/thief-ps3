@@ -31,6 +31,10 @@
 #include <crjoint.h>
 #include <mprintf.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_particles.h>
+#endif
+
 #undef small
 
 #ifndef SHIP
@@ -360,6 +364,19 @@ void ParticleGroupRender(ObjID obj)
 #endif
 
    pg->seen = TRUE;
+#ifdef DARK_PLATFORM_PS3
+   if (pg->worldspace) {
+      if (Ps3ParticlesDraw(pg, NULL))
+         return;
+   } else {
+      mxs_trans place;
+      ParticleGroupStartObject(pg);
+      place = *r3_get_object_trans();
+      ParticleGroupEndObject(pg);
+      if (Ps3ParticlesDraw(pg, &place))
+         return;
+   }
+#endif
    ParticleGroupRenderStart(pg);
    if (pg->zsort) {
       // by default we don't build a list, so we have to do something special

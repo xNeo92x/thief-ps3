@@ -173,6 +173,12 @@ void r3_rotate_o2c(mxs_vector *dst,mxs_vector *src)
    mx_mat_mul_vec(dst,X2MAT(&cx.o2c),src);
 }
 
+mxs_trans *r3_get_object_trans(void)
+{
+   TEST_IN_CONTEXT("r3_get_object_trans");
+   return X2TRANS(&cx.o2w);
+}
+
 // transform from object to world space 
 // could be matrix
 void r3_transform_o2w(mxs_vector *dst, mxs_vector *src)

@@ -28,6 +28,11 @@ EXTERN void  ectsAnimTxtCheckLoad(IRes *me, BOOL portal_tmap, char *path, int tx
 EXTERN void *ectsAnimTxtGetFrame(IRes *me);
 EXTERN void  ectsAnimTxtCheckFree(IRes *me);
 EXTERN void  ectsAnimTxtUpdateAll(void);
+#ifdef DARK_PLATFORM_PS3
+// Calls a function with the bitmap of a texture, or with those of all its frames.
+// NULL: with the frames of all animated textures of the level.
+EXTERN void  ectsAnimTxtEachFrame(IRes *me, void (*visit)(struct grs_bitmap *bitmap));
+#endif
 
 // refresh this anim texture data for this resource
 EXTERN BOOL  ectsAnimRefresh(IRes *pRes, struct sAnimTexProp *newvals);

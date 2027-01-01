@@ -1,0 +1,22 @@
+// Particles: squares that always face the viewer, one entry in memory for each. The four
+// corners get the same place and color from a divider in the vertex fetch.
+void main(float3 place : POSITION,
+          float4 color : COLOR0,
+          float2 corner : TEXCOORD0,  // -1 or 1
+          uniform float4 view[6],     // as in world.vcg: camera, viewX, viewY, viewZ, depth, fog
+          uniform float4 group[5],    // rows of the matrix; half size (zw: the smallest, per unit of depth); alpha
+          out float4 oPosition : POSITION,
+          out float3 oUv : TEXCOORD0, // z: taken off the alpha
+          out float4 oColor : TEXCOORD1,
+          out float4 oFog : TEXCOORD2)
+{
+   float4 p = float4(place, 1.0);
+   float3 v = float3(dot(group[0], p), dot(group[1], p), dot(group[2], p)) - view[0].xyz;
+   float w = dot(v, view[3].xyz);
+   float2 size = max(group[3].xy, group[3].zw * w);
+   oPosition = float4(dot(v, view[1].xyz) + corner.x * size.x, dot(v, view[2].xyz) + corner.y * size.y,
+      w * view[4].x - view[4].y, w);
+   oFog = float4(view[5].rgb, 1.0 - w * view[5].a);
+   oUv = float3(corner * 0.5 + 0.5, group[4].y);
+   oColor = float4(color.rgb, color.a * group[4].x);
+}

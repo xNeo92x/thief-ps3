@@ -4,6 +4,12 @@
 //
 //   !go x y z [heading]    puts the player there (feet, degrees)
 //   !cell n [heading pitch] the same, with the eyes in the middle of a cell
+//   !stand n [heading pitch]   puts the player on the floor at one of the places
+//                          where the AI can walk
+//   !visit n [kind]        puts the player before an object of the level, facing it;
+//                          kind 1: one of its models, 2: a creature, 5: particles,
+//                          7: something one can see through as a whole (the number
+//                          is taken modulo how many there are)
 //   !look heading [pitch]  turns the player's view
 //   !face id [left up]     turns it to the middle of an object, or so many degrees
 //                          beside it; for creatures the bow's sight to the chest
@@ -14,12 +20,16 @@
 //   !joints id             prints where a creature's joints are, seen from its hips
 //                          (feet ahead, to its left and up) and from the middle of
 //                          the view (tangents to the right and down)
+//   !particles             lists the groups of particles
 //   !near feet             lists the objects with physics around the player
 //   !take id ...           puts objects into the player's inventory
 //   !send id message       sends a script message, for example TurnOn
 //   !walk id x y x y       lets an AI walk to and fro between two places
 //   !env NAME [value]      sets an environment variable, for example
 //                          DARK_OSM32_TRACE 1: what the mission's scripts do
+//   !god 0|1               the player's wounds heal at once, for long measurements
+//   !mouse x y             puts the menus' cursor there: then Cross presses the button
+//   !hang                  never returns, see ps3_watch.cpp
 //   !noise ms times        starts a sound every ms milliseconds, one of eight that
 //                          differ in length: the heap must not grow by it
 //   !clock 0|1             stops the game's time or lets it go on, for two pictures
@@ -55,7 +65,14 @@
 
 #include <drkplinv.h>
 
+#include <port.h>
 #include <wrfunc.h>
+#include <rendprop.h>
+#include <pgrpprop.h>
+#include <parttype.h>
+#include <mnumprop.h>
+#include <objmodel.h>
+#include <mds.h>
 
 #include <traitman.h>
 #include <traitbas.h>
@@ -64,6 +81,9 @@
 #include <scrptmsg.h>
 
 #include <appsfx.h>
+
+#include <mouse.h>
+#include <objhp.h>
 
 #include <aiscrabl.h>
 #include <aipathdb.h>
@@ -93,6 +113,8 @@ static struct
    int      left;     // prints still to come
    tSimTime next;
 } g_follow;
+
+static BOOL g_god;
 
 // The middle of what the physics knows of an object.
 static void Middle(ObjID obj, mxs_vector *place)
@@ -353,6 +375,106 @@ static void Noise(void)
    *hnd = SFX_Play_Raw(1, NULL, names[(g_noise.seed >> 16) & 7]) + 1;
 }
 
+// The player's eyes are above its middle.
+static void PutEyes(ObjID player, const mxs_vector &eyes, float heading, float pitch)
+{
+   mxs_vector place = eyes, still;
+   mxs_angvec facing;
+   place.z -= 2.5f;
+   mx_zero_vec(&still);
+   Turn(&facing, heading, pitch);
+   ObjPosUpdate(player, &place, &facing);
+   PhysSetVelocity(player, &still);
+}
+
+enum { kThrough = 7 }; // behind the engine's types of models
+
+static void Visit(ObjID player, int number, int kind)
+{
+   AutoAppIPtr_(ObjectSystem, pObjSys);
+   static ObjID objects[4096];
+   int count = 0;
+   for (ObjID obj = 1; obj < 4096; obj++)
+   {
+      int model;
+      float alpha = 1.0f;
+      if (obj == player || !pObjSys->Exists(obj) || !ObjPosGet(obj) || !ObjGetModelNumber(obj, &model) ||
+          !ObjHasRefs(obj))
+         continue;
+      const int modelType = objmodelGetModelType(model);
+      if (kind == kThrough ? (modelType != OM_TYPE_MD && modelType != OM_TYPE_MESH) ||
+             !gAlphaRenderProp->Get(obj, &alpha) || alpha >= 1.0f || alpha <= 0.0f : modelType != kind)
+         continue;
+      const eRenderType type = ObjRenderType(obj);
+      Location place = ObjPosGet(obj)->loc;
+      if ((type == kRenderNormally || type == kRenderUnlit) && ComputeCellForLocation(&place) != CELL_INVALID)
+         objects[count++] = obj;
+   }
+   if (!count)
+      return;
+   const ObjID obj = objects[number % count];
+   int model;
+   ObjGetModelNumber(obj, &model);
+   const void *data = objmodelGetModel(model);
+   const int shape = objmodelGetModelType(model);
+   const float radius = shape == OM_TYPE_MD ? ((const mds_model *)data)->radius : 3.0f;
+   Location middle = ObjPosGet(obj)->loc, eyes, hit;
+   if (shape == OM_TYPE_MESH)
+      middle.vec.z += 1.0f;
+   // The first place around it from which it can be seen.
+   for (int i = 0; i < 64; i++)
+   {
+      const float angle = (number + i * 5) % 16 * (float)MX_REAL_PI / 8, up = 0.35f - i / 16 * 0.3f;
+      const float far = (radius < 1.0f ? 2.5f : radius * 2.0f) * (1.0f - i / 16 * 0.15f);
+      mxs_vector place;
+      mx_mk_vec(&place, middle.vec.x + far * cosf(angle), middle.vec.y + far * sinf(angle), middle.vec.z + far * up);
+      MakeLocationFromVector(&eyes, &place);
+      if (ComputeCellForLocation(&eyes) == CELL_INVALID)
+         continue;
+      eyes.cell = ComputeCellForLocation(&eyes);
+      middle.cell = CELL_INVALID;
+      if (i < 63 && !PortalRaycast(&eyes, &middle, &hit, 0) && PortalRaycastTime * far < far - radius - 0.3f)
+         continue;
+      PutEyes(player, place, atan2f(-sinf(angle), -cosf(angle)) * 180 / (float)MX_REAL_PI,
+              atanf(up) * 180 / (float)MX_REAL_PI);
+      const char *name = objmodelGetName(model);
+      printf("[test] object %d of %d: %d, model %s, from %.1f %.1f %.1f\n", number % count, count, obj,
+             name ? name : "", place.x, place.y, place.z);
+      return;
+   }
+   printf("[test] no place to see object %d from\n", obj);
+}
+
+static void ListParticles()
+{
+   AutoAppIPtr_(ObjectSystem, pObjSys);
+   static const char *const types[] = {"pixels", "colored pixels", "squares", "colored squares", "disks", "bitmap"};
+   for (ObjID obj = 1; obj < 4096; obj++)
+   {
+      if (!pObjSys->Exists(obj))
+         continue;
+      const ParticleGroup *pg = ObjGetParticleGroup(obj);
+      if (!pg)
+         continue;
+      const ObjPos *pos = ObjPosGet(obj);
+      const mxs_vector place = pos ? pos->loc.vec : mxs_vector();
+      const ParticleLaunchInfo *launch = ObjGetParticleGroupLaunchInfo(obj);
+      const int type = pg->render_type;
+      printf("[particles] %d at %.0f %.0f %.0f: %d %s of %.2f, colors %d %d %d, alpha %d, fade %.1f of %.1f s, "
+             "motion %d, animation %d%s%s%s%s%s %s\n", obj, place.x, place.y, place.z, pg->n,
+         type >= 0 && type < 6 ? types[type] : "?", pg->size, pg->cr, pg->cg, pg->cb, pg->ca, fix_float(pg->fade_time),
+         launch ? fix_float(launch->time_range[0]) : 0.0f, pg->motion_type, pg->anim_type,
+         pg->active ? "" : ", off", pg->worldspace ? ", world" : "", pg->spin_group ? ", spin" : "",
+         pg->shared_list ? ", shared" : "", pg->tiny_dropout ? ", dropout" : "", type == 5 ? pg->modelname : "");
+   }
+}
+
+static int HangForever(const void *, const void *)
+{
+   for (volatile int i = 0;; ++i)
+      PlayerObject();
+}
+
 // FALSE: not a command of this file
 EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
 {
@@ -380,13 +502,30 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
       int cell;
       if (sscanf(arguments, "%d %f %f", &cell, &heading, &pitch) < 1 || player == OBJ_NULL || cell < 0)
          return TRUE;
-      mxs_vector place = WR_CELL(cell % wr_num_cells)->sphere_center, still;
-      mxs_angvec facing;
-      place.z -= 2.5f; // the eyes are above the player's middle
-      mx_zero_vec(&still);
-      Turn(&facing, heading, pitch);
-      ObjPosUpdate(player, &place, &facing);
-      PhysSetVelocity(player, &still);
+      PutEyes(player, WR_CELL(cell % wr_num_cells)->sphere_center, heading, pitch);
+   }
+   else if (!strcmp(name, "mouse"))
+   {
+      int left, top;
+      if (sscanf(arguments, "%d %d", &left, &top) == 2)
+         mouse_put_xy((short)left, (short)top);
+   }
+   else if (!strcmp(name, "god"))
+      g_god = atoi(arguments) != 0;
+   else if (!strcmp(name, "stand"))
+   {
+      unsigned number;
+      if (sscanf(arguments, "%u %f %f", &number, &heading, &pitch) < 1 || player == OBJ_NULL || !g_AIPathDB.m_nCells)
+         return TRUE;
+      mxs_vector place = g_AIPathDB.GetCenter(1 + number % g_AIPathDB.m_nCells);
+      place.z += 6.0f;
+      PutEyes(player, place, heading, pitch);
+   }
+   else if (!strcmp(name, "visit"))
+   {
+      int number, kind = OM_TYPE_MD;
+      if (sscanf(arguments, "%d %d", &number, &kind) >= 1 && player != OBJ_NULL && number >= 0)
+         Visit(player, number, kind);
    }
    else if (!strcmp(name, "look"))
    {
@@ -509,6 +648,16 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
       SafeRelease(msg);
       printf("[test] sent %s to %d\n", message, obj);
    }
+   else if (!strcmp(name, "particles"))
+      ListParticles();
+   else if (!strcmp(name, "hang"))
+   {
+      // Through a pointer, as the engine's calls often are.
+      printf("[test] an endless loop follows\n");
+      static int (*const volatile compare)(const void *, const void *) = HangForever;
+      int numbers[2] = {2, 1};
+      qsort(numbers, 2, sizeof(numbers[0]), compare);
+   }
    else if (!strcmp(name, "noise"))
    {
       g_noise.next = 0;
@@ -522,7 +671,11 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
 // Once per frame.
 EXTERN void Ps3TestFrame(void)
 {
+   int most, points;
    Noise();
+   if (g_god && PlayerObjectExists() && ObjGetMaxHitPoints(PlayerObject(), &most) &&
+       ObjGetHitPoints(PlayerObject(), &points) && points < most)
+      ObjSetHitPoints(PlayerObject(), most);
    if (g_walk.ai != OBJ_NULL && g_walk.goal[1] != OBJ_NULL)
    {
       AutoAppIPtr_(ObjectSystem, pObjSys);

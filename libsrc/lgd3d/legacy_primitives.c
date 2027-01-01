@@ -593,6 +593,7 @@ void UnsetTextureId(int n)
    }
 }
 
+static BOOL zlinear = FALSE;
 BOOL lgd3d_punt_d3d = FALSE;
 
 static void prim_setup(void)
@@ -798,6 +799,31 @@ void lgd3d_render_flush(void)
 }
 
 
+void lgd3d_get_state(sLgd3dState *state)
+{
+   state->z_scale = z1;
+   state->z_offset = z2;
+   state->x_offset = x_offset;
+   state->y_offset = y_offset;
+   state->alpha = lgd3d_alpha / 255.0f;
+   state->fog_distance = fog_enabled && fog_linear_table ? fog_linear_distance : 0.0f;
+   state->fog_color[0] = (fog_color >> 16 & 255) / 255.0f;
+   state->fog_color[1] = (fog_color >> 8 & 255) / 255.0f;
+   state->fog_color[2] = (fog_color & 255) / 255.0f;
+   state->blend = lgd3d_blend;
+   state->zwrite = zwrite;
+   state->zcompare = zcompare;
+   state->wrap = lgd3d_get_texture_wrapping(0);
+   state->usual = !zlinear && !lgd3d_z_normal && !lgd3d_punt_d3d
+      && (!fog_enabled || fog_specular == 0xff000000)
+      && grd_gc.fill_type == FILL_NORM;
+}
+
+uint32 lgd3d_solid_color(void)
+{
+   return get_color();
+}
+
 static sLgd3dVertex *PolyMalloc(int n)
 {
    sLgd3dVertex *retval;
@@ -875,7 +901,6 @@ static void PointFree(int n, sLgd3dVertex *vlist)
 }
 
 
-static BOOL zlinear = FALSE;
 void lgd3d_set_zlinear(BOOL lin)
 {
    zlinear = lin;

@@ -21,6 +21,7 @@
 #include <portal_.h>
 #include <portsky.h>
 #include <port.h>
+#include <objmodel.h>
 #include <texmem.h>
 #include <wrdb.h>
 #include <wrdbrend.h>
@@ -42,15 +43,16 @@ extern void portal_set_water_palette(r3s_texture texture);
 extern void portal_visit_dynamic_lm(void (*visit)(PortalLightMap *lm));
 extern void SetZNearFar(double z_near, double z_far); // render.cpp
 
-// The engine's defaults are 1 and 200. But a wall in a corner of the picture can be
-// nearer than 1, and the world is larger than 200. Keeping what is nearer than the near
-// plane with the depth clamp does not work: with it the RSX drops triangles that reach
-// behind the eye, whatever rsxSetZMinMaxControl() says (the emulator does too).
-#define NEAR_PLANE 0.1
+// The engine's defaults are 1 and 200, but the world is larger than 200. What is nearer
+// than the near plane gets a layer of its own, see ps3_scene.h. Other ways do not work:
+// - With the depth clamp the RSX drops triangles that reach behind the eye, whatever
+//   rsxSetZMinMaxControl() says (the emulator does too).
+// - A near plane that moves towards the eye costs precision: at 0.002 the RSX cannot
+//   tell surfaces apart that are 1 % of their distance behind each other.
+// - Depth as floating point numbers, also in reverse: even less precise on the RSX, and
+//   without its early rejection ("depth" in ps3_hwtest measures this).
+#define NEAR_PLANE ((double)PS3_NEAR_PLANE)
 #define FAR_PLANE 4096.0
-// The depth of a wall's nearest point that can be in the picture, as a share of the wall's
-// distance: the corners of the picture are 1.52 times as far away as its middle.
-#define NEAR_SHARE 0.6f
 
 #define MAX_LIGHT_TEXELS 4096 // 64x64
 #define MAX_RUN 256           // vertices in one draw command
@@ -116,7 +118,7 @@ static uint s_dynamic[MAX_DYNAMIC];
 static int s_dynamicCount;
 
 #define MAX_WATER 1024
-static struct { uint range; ushort group; uchar fog; } s_water[MAX_WATER];
+static struct { uint range; ushort group; uchar fog, near; } s_water[MAX_WATER];
 static int s_waterCount, s_waterNext;
 
 static uint s_skyPalette; // for which the cube was made
@@ -685,6 +687,14 @@ static BOOL BuildWorld(void)
          "%.0f ms, textures %.0f ms\n", wr_num_cells, polygons, portals, build.count / 3, s_groupCount,
          build.atlasWidth, build.atlasHeight, Ps3TicksToMs(middle - start), Ps3TicksToMs(Ps3Ticks() - middle));
    }
+   {
+      // The engine has loaded the objects as well.
+      const uint64_t middle = Ps3Ticks();
+      const int textures = lgd3d_texture_count();
+      objmodelPrepareAll();
+      Ps3Log("[world] models: %.0f ms, %d textures\n", Ps3TicksToMs(Ps3Ticks() - middle),
+         lgd3d_texture_count() - textures);
+   }
    return TRUE;
 }
 
@@ -726,7 +736,7 @@ int Ps3WorldReady(void)
 
 // ---- A frame ----------------------------------------------------------------------
 
-static void GetView(sPs3View *view)
+void Ps3WorldGetView(sPs3View *view)
 {
    const mxs_trans *camera = r3_get_view_trans();
    const float across = r3_get_zoom();
@@ -782,14 +792,12 @@ static void SetMapping(sPs3WorldBatch *batch, const sGroup *group, const grs_bit
    }
 }
 
-// Nothing may be cut open by the near plane: it moves towards the eye when a wall is
-// that close. This costs precision of the depth, so only then.
-static void SetNearPlane(int start)
+// The near plane cuts open what is closer to the eye. These cells have walls that may be:
+// they are drawn twice, see ps3_scene.h.
+static int FindNearCells(int start, int *near)
 {
-   const float reach = (float)NEAR_PLANE / NEAR_SHARE;
-   int cells[16], count = 1, i, j;
-   float distance[256], nearest = reach;
-   double near, far;
+   int cells[16], count = 1, found = 0, i, j;
+   float distance[256];
    cells[0] = start;
    for (i = 0; i < count; ++i)
    {
@@ -797,7 +805,7 @@ static void SetNearPlane(int start)
       for (j = 0; j < r->num_planes; ++j)
       {
          distance[j] = mx_dot_vec(&r->plane_list[j].normal, &portal_camera_loc) + r->plane_list[j].plane_constant;
-         if (distance[j] < -reach)
+         if (distance[j] < -PS3_NEAR_REACH)
             break;
       }
       if (j < r->num_planes)
@@ -805,15 +813,18 @@ static void SetNearPlane(int start)
       for (j = 0; j < r->num_render_polys; ++j)
       {
          const float d = distance[r->poly_list[j].planeid];
-         if (d > 0.0f && d < nearest)
-            nearest = d;
+         if (d > 0.0f && d < PS3_NEAR_REACH)
+         {
+            near[found++] = cells[i];
+            break;
+         }
       }
       // The neighbour's walls may be as close.
       for (j = 0; j < r->num_portal_polys; ++j)
       {
          const PortalPolygonCore *portal = &r->portal_poly_list[j];
          int k = 0;
-         if (distance[portal->planeid] >= reach || count == 16)
+         if (distance[portal->planeid] >= PS3_NEAR_REACH || count == 16)
             continue;
          while (k < count && cells[k] != portal->destination)
             ++k;
@@ -821,29 +832,22 @@ static void SetNearPlane(int start)
             cells[count++] = portal->destination;
       }
    }
-   nearest = nearest * NEAR_SHARE;
-   if (nearest < 0.002f)
-      nearest = 0.002f;
-   lgd3d_get_znearfar(&near, &far);
-   if (nearest >= (float)NEAR_PLANE)
-   {
-      if (near != NEAR_PLANE || far != FAR_PLANE)
-         SetZNearFar(NEAR_PLANE, FAR_PLANE);
-   }
-   else if (near != nearest || far != FAR_PLANE)
-      SetZNearFar(nearest, FAR_PLANE);
+   return found;
 }
 
-void Ps3WorldDraw(const int *cells, int count)
+typedef struct
 {
-   sPs3View view;
-   int batches = 0, visible = 0, i;
-   struct { const uint *ranges; int count; } sky[2] = {{NULL, 0}, {NULL, 0}}; // without and with fog
-   uint first = 0;
+   const uint *ranges;
+   int count;
+} sSkyRanges;
 
-   SetNearPlane(cells[0]);
-   UpdateFlickering(cells, count);
-   UpdateMoving();
+// Sorts the polygons of these cells by what they are covered with. The result is the
+// number of batches. Those of the sky come back in "sky": without and with fog.
+static int CollectBatches(const int *cells, int count, sSkyRanges *sky)
+{
+   int batches = 0, visible = 0, result = 0, i;
+   uint first = 0;
+   memset(sky, 0, 2 * sizeof(*sky));
 
    // The runs of all cells, and which batch they belong to.
    for (i = 0; i < count; ++i)
@@ -893,11 +897,11 @@ void Ps3WorldDraw(const int *cells, int count)
       ((uint *)batch->ranges)[batch->count++] = s_visible[i].range;
    }
 
-   for (i = 0, first = 0; i < batches; ++i)
+   for (i = 0; i < batches; ++i)
    {
       const int key = s_batchKey[i];
       const sGroup *group = &s_groups[key >> 1];
-      sPs3WorldBatch *batch = &s_batches[first];
+      sPs3WorldBatch *batch = &s_batches[result];
       s_batchOf[key] = -1;
       if (group->kind == kSky)
       {
@@ -918,15 +922,59 @@ void Ps3WorldDraw(const int *cells, int count)
             continue;
          batch->texture = lgd3d_use_texture(bitmap);
          batch->cutout = (bitmap->flags & BMF_TRANS) != 0;
-         SetMapping(batch, group, bitmap, 1.0f, s_flows[first]);
+         SetMapping(batch, group, bitmap, 1.0f, s_flows[result]);
       }
-      ++first;
+      ++result;
    }
+   return result;
+}
 
-   GetView(&view);
-   if (!Ps3SceneBegin(&view))
+static int s_listCells;
+
+// How far a place is outside a cell, 0 if it is inside.
+static float DistanceToCell(const PortalCell *r, const mxs_vector *place)
+{
+   float most = 0.0f;
+   int i;
+   for (i = 0; i < r->num_planes; ++i)
+   {
+      const float outside = -(mx_dot_vec(&r->plane_list[i].normal, place) + r->plane_list[i].plane_constant);
+      if (outside > most)
+         most = outside;
+   }
+   return most;
+}
+
+void Ps3WorldDraw(const int *cells, int count)
+{
+   sPs3View view;
+   sSkyRanges sky[2];
+   int near[16], nearCount, batches, i;
+   double nearPlane, farPlane;
+
+   for (i = 0; i < count && s_listCells; ++i)
+   {
+      const PortalCell *r = WR_CELL(cells[i]);
+      Ps3Log("[world] draws cell %d, flags %x, at %.1f %.1f %.1f, radius %.1f, %d walls, %d portals, %.2f from the camera\n",
+         cells[i], r->flags, r->sphere_center.x, r->sphere_center.y, r->sphere_center.z, r->sphere_radius,
+         r->num_render_polys, r->num_portal_polys, DistanceToCell(r, &portal_camera_loc));
+   }
+   s_listCells = FALSE;
+   lgd3d_get_znearfar(&nearPlane, &farPlane);
+   if (nearPlane != NEAR_PLANE || farPlane != FAR_PLANE)
+      SetZNearFar(NEAR_PLANE, FAR_PLANE);
+   UpdateFlickering(cells, count);
+   UpdateMoving();
+   Ps3WorldGetView(&view);
+
+   nearCount = FindNearCells(cells[0], near);
+   if (nearCount && Ps3SceneBegin(&view, TRUE))
+      Ps3SceneDrawWorld(s_batches, CollectBatches(near, nearCount, sky));
+
+   batches = CollectBatches(cells, count, sky);
+   if (!Ps3SceneBegin(&view, FALSE))
       return;
-   Ps3SceneDrawWorld(s_batches, first);
+   Ps3SceneDrawWorld(s_batches, batches);
 
    if ((sky[0].count || sky[1].count) && !bRenderNewSky)
    {
@@ -939,6 +987,33 @@ void Ps3WorldDraw(const int *cells, int count)
    }
 }
 
+int Ps3WorldNearestCell(const mxs_vector *place, int cell)
+{
+   static int last = -1;
+   float best = 1e30f;
+   int i;
+   if (cell >= 0)
+      return last = cell;
+   // Behind the wall of the room where it was.
+   if (last >= 0 && last < wr_num_cells && DistanceToCell(WR_CELL(last), place) < 2.0f)
+      return last;
+   for (i = 0; i < wr_num_cells; ++i)
+   {
+      const PortalCell *r = WR_CELL(i);
+      const float reach = best + r->sphere_radius;
+      float distance;
+      if (mx_dist2_vec(&r->sphere_center, place) >= reach * reach)
+         continue;
+      distance = DistanceToCell(r, place);
+      if (distance < best)
+      {
+         best = distance;
+         last = i;
+      }
+   }
+   return best < 1e30f ? last : cell; // while a level is loaded there are no cells
+}
+
 void Ps3WorldQueueWater(int cell)
 {
    const PortalCell *r = WR_CELL(cell);
@@ -947,11 +1022,13 @@ void Ps3WorldQueueWater(int cell)
    for (; run < end; ++run)
    {
       const PortalPlane *plane = &r->plane_list[run->plane];
-      if (mx_dot_vec(&plane->normal, &portal_camera_loc) + plane->plane_constant <= 0.0f || s_waterCount == MAX_WATER)
+      const float distance = mx_dot_vec(&plane->normal, &portal_camera_loc) + plane->plane_constant;
+      if (distance <= 0.0f || s_waterCount == MAX_WATER)
          continue;
       s_water[s_waterCount].range = run->range;
       s_water[s_waterCount].group = run->group;
       s_water[s_waterCount].fog = portal_fog_on && CELL_FLAGS(r) & CELL_FOG;
+      s_water[s_waterCount].near = distance < PS3_NEAR_REACH;
       ++s_waterCount;
       if (portal_queue_water_poly)
          portal_queue_water_poly();
@@ -960,8 +1037,10 @@ void Ps3WorldQueueWater(int cell)
 
 int Ps3WorldDrawWater(int count)
 {
+   sPs3View view;
    if (!s_waterCount)
       return FALSE;
+   Ps3WorldGetView(&view);
    for (; count > 0 && s_waterNext < s_waterCount; --count, ++s_waterNext)
    {
       const sGroup *group = &s_groups[s_water[s_waterNext].group];
@@ -979,7 +1058,10 @@ int Ps3WorldDrawWater(int count)
       batch.ranges = &s_water[s_waterNext].range;
       batch.count = 1;
       batch.fog = s_water[s_waterNext].fog;
-      Ps3SceneDrawWater(&batch);
+      if (s_water[s_waterNext].near && Ps3SceneBegin(&view, TRUE))
+         Ps3SceneDrawWater(&batch);
+      if (Ps3SceneBegin(&view, FALSE))
+         Ps3SceneDrawWater(&batch);
    }
    if (s_waterNext == s_waterCount)
       s_waterNext = s_waterCount = 0;
@@ -1006,11 +1088,31 @@ static void ListCells(int kind)
 int Ps3WorldCommand(const char *name, const char *arguments)
 {
    int cell;
+   if (!strcmp(name, "fog"))
+   {
+      int red = 90, green = 90, blue = 120, before = 0;
+      if (sscanf(arguments, "%f %d %d %d", &portal_fog_dist, &red, &green, &blue) < 1)
+         return TRUE;
+      portal_fog_on = portal_fog_dist > 0.0f;
+      portal_fog_color[0] = red, portal_fog_color[1] = green, portal_fog_color[2] = blue;
+      for (cell = 0; cell < wr_num_cells; ++cell)
+      {
+         before += WR_CELL(cell)->flags & CELL_FOG ? 1 : 0;
+         WR_CELL(cell)->flags |= CELL_FOG;
+      }
+      Ps3Log("[world] fog, %d of %d cells had it before\n", before, wr_num_cells);
+      return TRUE;
+   }
    if (strcmp(name, "world"))
       return FALSE;
    if (!strncmp(arguments, "list ", 5))
    {
       ListCells(atoi(arguments + 5));
+      return TRUE;
+   }
+   if (!strcmp(arguments, "cells"))
+   {
+      s_listCells = TRUE;
       return TRUE;
    }
    s_enabled = atoi(arguments) != 0;

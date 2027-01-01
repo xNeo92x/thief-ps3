@@ -64,6 +64,17 @@ EXTERN void ml_init_multi_lighting(void);
 EXTERN int ml_multi_set_lights_for_object(int num, mls_multi_light *lights,
          mxs_vector *obj_center, float obj_radius);
 
+// The lights set for the next object, in world space.
+typedef struct
+{
+   mxs_vector ambient;           // with the highlight; all ones without lighting
+   int num_near, num_far;
+   const mls_multi_light *near_lights;
+   const mls_multi_light *far_lights; // counted backwards: far_lights[-i]. loc is the
+                                      // direction divided by the distance
+} mls_light_setup;
+EXTERN void ml_multi_get_lights(mls_light_setup *setup);
+
 // compute lighting due to a single light, useful for non-rendering
 // information about light on an object
 EXTERN float ml_multi_light_on_object(mls_multi_light *inp,

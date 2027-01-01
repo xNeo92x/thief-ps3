@@ -691,6 +691,11 @@ static void tmgr_set_texture_callback(void)
    put_mono('.');
 }
 
+int lgd3d_texture_count(void)
+{
+   return next_id;
+}
+
 void *lgd3d_use_texture(r3s_texture bm)
 {
    tmgr_texture_info *info;

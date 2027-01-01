@@ -218,6 +218,13 @@ struct
 {
    int    cell_id;     // last place we saw this object
    ulong  shadows[3];  // bits of shadow casts; 0 = shadowed, 1 = visible
+#ifdef DARK_PLATFORM_PS3
+   // See objGetDrawShadows().
+   int    draw_cell;   // the cell with the lights the bits belong to
+   ushort next;        // the light to be tested next
+   ushort left;        // so many tests are out of date
+   mxs_vector place;
+#endif
 } shadow_cache[HACK_MAX_OBJ];
 
 ulong *objGetShadows(ObjID obj)
@@ -245,6 +252,11 @@ ulong *objGetShadows(ObjID obj)
          *shadPtr=shadows;
       }
       shadow_cache[obj].cell_id = cell;
+#ifdef DARK_PLATFORM_PS3
+      shadow_cache[obj].draw_cell = cell;
+      shadow_cache[obj].next = 0;
+      shadow_cache[obj].place = loc->vec;
+#endif
    }
    return shadow_cache[obj].shadows;
 }
@@ -253,7 +265,57 @@ void objShadowUncache(ObjID obj)
 {
    Assert_(obj < HACK_MAX_OBJ && obj >= 0);
    shadow_cache[obj].cell_id = -1;
+#ifdef DARK_PLATFORM_PS3
+   shadow_cache[obj].draw_cell = -1;
+#endif
 }
+
+#ifdef DARK_PLATFORM_PS3
+// The shadows for drawing an object. Each of a cell's 20 to 60 lights costs a ray
+// through the level, and every report of a position asks for all of them again, even
+// if the object is a torch that has not moved. Within a cell a few of them per
+// picture do: all are up to date after an eighth of a second. The AI and the light
+// gem do not come here.
+static ulong *objGetDrawShadows(ObjID obj)
+{
+   Location *loc = &ObjPosGet(obj)->loc;
+   const int cell = CellFromLoc(loc);
+   const ushort *lights;
+   int n, tests;
+   Assert_(gMaxObjID <= HACK_MAX_OBJ);
+
+   if (shadow_cache[obj].cell_id == cell || shadow_cache[obj].draw_cell != cell)
+      return objGetShadows(obj);
+
+   lights = WR_CELL(cell)->light_indices;
+   n = *lights++;
+   if (n > 32 * 3)
+      n = 32 * 3;
+   if (shadow_cache[obj].left > n)
+      shadow_cache[obj].left = n;
+   tests = 1;
+   if (memcmp(&shadow_cache[obj].place, &loc->vec, sizeof(loc->vec)))
+   {
+      shadow_cache[obj].place = loc->vec;
+      tests = n > 32 ? n / 8 : 4;
+   }
+   for (; tests > 0 && shadow_cache[obj].left; --tests, --shadow_cache[obj].left)
+   {
+      const int i = shadow_cache[obj].next < n ? shadow_cache[obj].next : 0;
+      const ulong bit = 1u << (i & 31);
+      if (location_sees_light(loc, lights[i]))
+         shadow_cache[obj].shadows[i >> 5] |= bit;
+      else
+         shadow_cache[obj].shadows[i >> 5] &= ~bit;
+      shadow_cache[obj].next = i + 1;
+   }
+   if (!shadow_cache[obj].left)
+      shadow_cache[obj].cell_id = cell;
+   return shadow_cache[obj].shadows;
+}
+#else
+#define objGetDrawShadows objGetShadows
+#endif
 
 void ObjShadowClearCache(void)
 {
@@ -274,7 +336,13 @@ static sObjListenerDesc g_ObjListenerDesc =
 
 static void ObjPosListener(ObjID obj, const ObjPos* pos, void* data)
 {
+#ifdef DARK_PLATFORM_PS3
+   Assert_(obj < HACK_MAX_OBJ && obj >= 0);
+   shadow_cache[obj].cell_id = -1;
+   shadow_cache[obj].left = 0xffff;
+#else
    objShadowUncache(obj);
+#endif
 }
 
 static tObjListenerHandle g_ObjListenerHandle = 0;
@@ -430,7 +498,7 @@ void setup_object_lighting(ObjID o, mxs_vector *newlight, float bright)
    }
 
    if (!mld_multi_unlit && CellFromLoc(loc) != CELL_INVALID)
-      setup_location_lighting(loc,newlight,objGetShadows(o),ObjGetRadius(o));
+      setup_location_lighting(loc,newlight,objGetDrawShadows(o),ObjGetRadius(o));
 }
 
 // apply light index i to an obj at location loc

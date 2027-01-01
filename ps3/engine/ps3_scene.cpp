@@ -41,6 +41,7 @@ void *s_cube;
 gcmTexture s_cubeTexture;
 
 sPs3View s_view;
+int s_near;
 
 // The distance of the sky's cube.
 constexpr float kCubeDistance = 1200.0f;
@@ -258,11 +259,19 @@ int Ps3SceneCreateSky(const unsigned char *const faces[6], int size)
    return 1;
 }
 
-int Ps3SceneBegin(const sPs3View *view)
+int Ps3SceneBegin(const sPs3View *view, int near)
 {
-   if (!s_vertices || !Ps3RenderBeginDirect())
+   if (!s_vertices || !Ps3RenderBeginDirect(&s_worldVertex))
       return 0;
    s_view = *view;
+   if (near)
+   {
+      s_view.depthScale = PS3_NEAR_DEPTH_SCALE;
+      s_view.depthOffset = PS3_NEAR_DEPTH_OFFSET;
+   }
+   if (near || s_near)
+      Ps3RenderSetDepthLayer(near ? kPs3DepthNear : kPs3DepthScene);
+   s_near = near;
    return 1;
 }
 
@@ -341,7 +350,7 @@ void Ps3SceneDrawSky(const unsigned *ranges, int count, int fog, int cube)
 void Ps3SceneDrawWater(const sPs3WorldBatch *batch)
 {
    gcmContextData *context = Context();
-   if (!batch->texture || !Ps3RenderBeginDirect())
+   if (!batch->texture)
       return;
    Use(s_worldVertex, s_world, s_view.fogDistance > 0.0f ? 1.0f / s_view.fogDistance : 0.0f);
    Load(1, s_atlasTexture);

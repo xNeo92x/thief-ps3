@@ -37,6 +37,9 @@
 #include <drkmenu.h>
 
 #include <command.h>
+#ifdef DARK_PLATFORM_PS3
+#include <mouse.h>
+#endif
 
 // Include these last
 #include <dbmem.h>
@@ -154,6 +157,9 @@ protected:
 
    // select an object 
    void Select(int region, int slot); 
+#ifdef DARK_PLATFORM_PS3
+   void SelectUnderCursor();
+#endif
 
    void ComputeContainers(); 
    void BuildContainers(); 
@@ -488,6 +494,14 @@ void cLoadout::DrawItemRegion(int r)
 
    }
 
+#ifdef DARK_PLATFORM_PS3
+   ulong empty = 0;
+   for (int i = 0; i < kSlotsPerRegion; i++)
+      if (i >= objs.Size() || objs[i] == OBJ_NULL)
+         empty |= 1u << i;
+   ButtonListNavSkip(&blist.blist, empty);
+#endif
+
    if (r == kCartRegion)
    {
       // disable the "clear" button 
@@ -773,8 +787,31 @@ void cLoadout::ClearCart()
 
 void cLoadout::OnFrame()
 {
+#ifdef DARK_PLATFORM_PS3
+   SelectUnderCursor();
+#endif
    DrawSelection(); 
 }
+
+#ifdef DARK_PLATFORM_PS3
+// The pad steps from item to item with a hidden cursor, so the item under it is the
+// selected one. It stays selected on the way to the "buy" button.
+void cLoadout::SelectUnderCursor()
+{
+   short x, y;
+   mouse_get_xy(&x, &y);
+   for (int region = 0; region < kNumRegions; region++)
+      for (int slot = 0; slot < mButtLists[region].mRects.Size(); slot++)
+      {
+         const Rect& r = mButtLists[region].mRects[slot];
+         if (x < r.ul.x || x >= r.lr.x || y < r.ul.y || y >= r.lr.y)
+            continue;
+         if ((region != mRegionSel || slot != mSlotSel) && mObjs[region][slot] != OBJ_NULL)
+            Select(region, slot);
+         return;
+      }
+}
+#endif
 
 void cLoadout::OnLoopMsg(eLoopMessage msg, tLoopMessageData data)
 {
@@ -815,6 +852,14 @@ void cLoadout::OnLoopMsg(eLoopMessage msg, tLoopMessageData data)
 
 void cLoadout::OnItemButton(ushort action, int region, int slot)
 {
+#ifdef DARK_PLATFORM_PS3
+   // The item is selected already: pressing it buys it or gives it back.
+   if (region > kInvRegion && region == mRegionSel && slot == mSlotSel)
+   {
+      OnButtonList(action,kBuy);
+      return;
+   }
+#endif
    Select(region,slot);
 }
 

@@ -41,6 +41,10 @@
 
 #include <report.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_model.h>
+#endif
+
 #include <dbmem.h>
 
 #include<lgd3d.h>
@@ -635,6 +639,9 @@ static BOOL FreeModel(int idx, BOOL drop)
 
    if (mh->used)
    {  // Are we looking at a real, loaded model?
+#ifdef DARK_PLATFORM_PS3
+      Ps3ModelForget(idx);
+#endif
       if (mh->mhandle != NULL)
       {  // @HACKHACKHACK
          // sparks have an mh->texptr = mh->mhandle
@@ -1695,3 +1702,37 @@ int objmodelBitmapNumFrames(int idx)
 {
    return g_aModelHandles[idx].numtex;
 }
+
+#ifdef DARK_PLATFORM_PS3
+static void PrepareTexture(grs_bitmap *bitmap)
+{
+   if (bitmap)
+      lgd3d_use_texture(bitmap);
+}
+
+static void PrepareReplacement(IRes *texture)
+{
+   ectsAnimTxtEachFrame(texture, PrepareTexture);
+}
+
+void objmodelPrepareAll(void)
+{
+   int i, j;
+   ectsAnimTxtEachFrame(NULL, PrepareTexture);
+   ObjTxtReplaceEach(PrepareReplacement);
+   for (i = 0; i < MAX_OBJMODELS; ++i)
+   {
+      const ModelHandle *mh = &g_aModelHandles[i];
+      if (!mh->used || !mh->mhandle)
+         continue;
+      if (mh->texptr)
+         for (j = 0; j < mh->numtex; ++j)
+            if (mh->texptr[j])
+               ectsAnimTxtEachFrame(mh->texptr[j], PrepareTexture);
+      if (mh->type == OM_TYPE_MD)
+         Ps3ModelPrepare(i, (mds_model *)IRes_DataPeek(mh->mhandle));
+      else if (mh->type == OM_TYPE_MESH)
+         Ps3ModelPrepareMesh(i, (mms_model *)IRes_DataPeek(mh->mhandle));
+   }
+}
+#endif

@@ -1,0 +1,44 @@
+// Objects, creatures and the things in the HUD: fixed triangles whose parts are moved by
+// matrices. The light is that of render/mlight.c: up to four lamps near the object, up
+// to eight far away.
+void main(float4 position : POSITION,    // w: 4 * number of the part
+          float4 normal : NORMAL,        // w: share of the part's turn, for stretched skin
+          float3 uv : TEXCOORD0,         // z: light of its own; -1: full light, whatever the scale
+          float3 place : TEXCOORD1,      // where the light is measured
+          uniform float4 view[6],        // as in world.vcg: camera, viewX, viewY, viewZ, depth, fog
+          uniform float4 shape[3],       // scale of the points, of the normals (w: 1 if scaled), color
+          uniform float4 light[19],      // ambient (w: scale of uv.z); x, y, z, r, g, b of four lamps, three times
+          uniform float4 part[4 * 96],   // rows of the matrix; axis and angle of the turn
+          out float4 oPosition : POSITION,
+          out float2 oUv : TEXCOORD0,
+          out float4 oColor : TEXCOORD1,
+          out float4 oFog : TEXCOORD2)
+{
+   float4 m0 = part[position.w], m1 = part[position.w + 1], m2 = part[position.w + 2];
+   float4 turn = part[position.w + 3];
+   float4 p = float4(position.xyz * shape[0].xyz, 1.0);
+
+   float angle = turn.w * normal.w;
+   float s = sin(angle), c = cos(angle);
+   float4 q = float4(p.xyz * c + cross(turn.xyz, p.xyz) * s + turn.xyz * (dot(turn.xyz, p.xyz) * (1.0 - c)), 1.0);
+   float3 v = float3(dot(m0, q), dot(m1, q), dot(m2, q)) - view[0].xyz;
+   float w = dot(v, view[3].xyz);
+   oPosition = float4(dot(v, view[1].xyz), dot(v, view[2].xyz), w * view[4].x - view[4].y, w);
+   oFog = float4(view[5].rgb, 1.0 - w * view[5].a);
+   oUv = uv.xy;
+
+   // The light does not take part in the turn.
+   p = float4(place * shape[0].xyz, 1.0);
+   // The normals of some models are shorter than 1 on purpose: only new ones get a length.
+   float3 n = normal.xyz * shape[1].xyz;
+   n *= lerp(1.0, rsqrt(max(dot(n, n), 0.000001)), shape[1].w);
+   n = float3(dot(m0.xyz, n), dot(m1.xyz, n), dot(m2.xyz, n));
+   float4 dx = light[1] - dot(m0, p), dy = light[2] - dot(m1, p), dz = light[3] - dot(m2, p);
+   float4 l = max(dx * n.x + dy * n.y + dz * n.z, 0.0) / (dx * dx + dy * dy + dz * dz);
+   float3 sum = light[0].rgb + float3(dot(l, light[4]), dot(l, light[5]), dot(l, light[6]));
+   l = max(light[7] * n.x + light[8] * n.y + light[9] * n.z, 0.0);
+   sum += float3(dot(l, light[10]), dot(l, light[11]), dot(l, light[12]));
+   l = max(light[13] * n.x + light[14] * n.y + light[15] * n.z, 0.0);
+   sum += float3(dot(l, light[16]), dot(l, light[17]), dot(l, light[18]));
+   oColor = float4(saturate(sum + max(uv.z * light[0].w, -uv.z)) * shape[2].rgb, shape[2].a);
+}

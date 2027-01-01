@@ -4,6 +4,7 @@
 
 #include <malloc.h>
 #include <string.h>
+#include <unordered_map>
 #include <vector>
 
 #include <sys/event_queue.h>
@@ -26,6 +27,7 @@ constexpr u32 kFrameSlots = 3;
 
 constexpr u8 kLabelDone = 64;    // number of the last finished frame
 constexpr u8 kLabelSync = 65;    // Finish()
+constexpr u8 kLabelGo = 66;      // HoldFrames()
 
 constexpr u32 kTileAlign = 0x10000;
 
@@ -57,6 +59,7 @@ sys_event_port_t s_flipPort;
 u64 s_cpuStart;
 sFrameTimes s_times;
 u32 s_sync;
+bool s_hold, s_holding;
 
 struct sPendingFree
 {
@@ -64,6 +67,7 @@ struct sPendingFree
    u32 frame;
 };
 std::vector<sPendingFree> s_pending;
+std::unordered_map<void *, u32> s_blocks; // the sizes of the blocks from VideoAlloc()
 u32 s_videoUsed;
 u32 s_videoSize;
 
@@ -131,6 +135,13 @@ bool CreateBuffer(sBuffer &buffer, u32 pitch, u8 tile, u8 compression, u8 bank)
    return true;
 }
 
+void Release()
+{
+   if (s_holding)
+      *Label(kLabelGo) = s_frame;
+   s_holding = false;
+}
+
 u32 FinishedFrame()
 {
    return *Label(kLabelDone);
@@ -143,7 +154,15 @@ void ReleasePending()
    for (size_t i = 0; i < s_pending.size(); ++i)
    {
       if ((s32)(finished - s_pending[i].frame) >= 0)
+      {
+         const auto block = s_blocks.find(s_pending[i].memory);
+         if (block != s_blocks.end())
+         {
+            s_videoUsed -= block->second;
+            s_blocks.erase(block);
+         }
          rsxFree(s_pending[i].memory);
+      }
       else
          s_pending[kept++] = s_pending[i];
    }
@@ -248,7 +267,10 @@ void *VideoAlloc(u32 size, u32 alignment)
       memory = rsxMemalign(alignment < 128 ? 128 : alignment, size);
    }
    if (memory)
+   {
+      s_blocks[memory] = size;
       s_videoUsed += size;
+   }
    return memory;
 }
 
@@ -324,6 +346,9 @@ void BeginFrame()
    }
 
    gcmContextData *context = gGcmContext;
+   s_holding = s_hold;
+   if (s_holding)
+      rsxSetWaitLabel(context, kLabelGo, s_frame);
    rsxSetTimeStamp(context, (s_frame & 7) * 2);
    SetScreenTarget();
 }
@@ -340,7 +365,13 @@ void EndFrame()
       gcmSetWaitFlip(context);
    gcmSetFlip(context, (u8)(s_frame % kBuffers));
    rsxFlushBuffer(context);
+   Release();
    s_times.cpuMs = Ps3TicksToMs(Ps3Ticks() - s_cpuStart);
+}
+
+void HoldFrames(bool hold)
+{
+   s_hold = hold;
 }
 
 u32 FrameNumber()
@@ -354,6 +385,7 @@ void Finish()
    ++s_sync;
    rsxSetWriteBackendLabel(context, kLabelSync, s_sync);
    rsxFlushBuffer(context);
+   Release();
    while (*Label(kLabelSync) != s_sync)
       sysUsleep(50);
 }
@@ -444,6 +476,75 @@ void DrawRanges(u32 type, const u32 *ranges, u32 count)
       *command++ = 0;
       context->current = command;
       ranges += part;
+      count -= part;
+   }
+}
+
+void BindIndices(u32 offset)
+{
+   constexpr u32 kIndexArray = 2 << 18 | 0x181c;
+   gcmContextData *context = gGcmContext;
+   if (context->current + 3 > context->end && rsxContextCallback(context, 3) != 0)
+      return;
+   u32 *command = context->current;
+   *command++ = kIndexArray;
+   *command++ = offset;
+   *command++ = GCM_INDEX_TYPE_16B << 4 | GCM_LOCATION_RSX;
+   context->current = command;
+}
+
+void DrawIndexedTriangles(u32 first, u32 count)
+{
+   constexpr u32 kBeginEnd = 1 << 18 | 0x1808;
+   constexpr u32 kDrawIndices = 0x40000000 | 0x1824;
+   constexpr u32 kInvalidate = 1 << 18 | 0x1714;
+   gcmContextData *context = gGcmContext;
+   while (count)
+   {
+      const u32 part = count < 1536 * 256 ? count : 1536 * 256;
+      const u32 ranges = (part + 255) / 256;
+      const u32 words = ranges + 7;
+      if (context->current + words > context->end && rsxContextCallback(context, words) != 0)
+         return;
+      u32 *command = context->current;
+      *command++ = kInvalidate;
+      *command++ = 0;
+      *command++ = kBeginEnd;
+      *command++ = GCM_TYPE_TRIANGLES;
+      *command++ = kDrawIndices | ranges << 18;
+      for (u32 rest = part; rest;)
+      {
+         const u32 length = rest < 256 ? rest : 256;
+         *command++ = (length - 1) << 24 | first;
+         first += length;
+         rest -= length;
+      }
+      *command++ = kBeginEnd;
+      *command++ = 0;
+      context->current = command;
+      count -= part;
+   }
+}
+
+void LoadConstants(u32 first, const f32 (*values)[4], u32 count)
+{
+   gcmContextData *context = gGcmContext;
+   while (count)
+   {
+      const u32 part = count < 8 ? count : 8;
+      const u32 words = 2 + part * 4;
+      if (context->current + words > context->end && rsxContextCallback(context, words) != 0)
+         return;
+      u32 *command = context->current;
+      *command++ = (1 + part * 4) << 18 | 0x1efc;
+      *command++ = first;
+      const f32 *source = values[0];
+      f32 *target = (f32 *)command;
+      for (u32 i = 0; i < part * 4; ++i)
+         target[i] = source[i];
+      context->current = command + part * 4;
+      values += part;
+      first += part;
       count -= part;
    }
 }

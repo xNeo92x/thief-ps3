@@ -48,6 +48,9 @@
 #include <mnumprop.h>
 #include <inv_rend.h>
 #include <memall.h>
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_model.h>
+#endif
 #include <dbmem.h>   // must be last header! 
 
 // internal flag bits, public ones are in inv_rend.h
@@ -136,6 +139,10 @@ static void end_ir_stride(void)
 }
 
 #define NUM_LIGHTS (sizeof(lights)/sizeof(lights[0]))
+
+#ifdef DARK_PLATFORM_PS3
+static const mxs_vector no_scale = {1.0f, 1.0f, 1.0f};
+#endif
 
 // if there is a back buffer, render there, else render to vis_buffer
 static void render_single_obj(invRendState *us, BOOL bClearZBuffer)
@@ -269,6 +276,9 @@ static void render_single_obj(invRendState *us, BOOL bClearZBuffer)
 //         md_fancy_render_model(m,parms);
 
 		 start_ir_stride(!software_back_buffer && g_lgd3d);//zb
+#ifdef DARK_PLATFORM_PS3
+         if (software_back_buffer || !Ps3ModelDraw(us->model_idx, m, parms, &no_scale, TRUE))
+#endif
          md_fancy_render_model(m,parms);
 		 end_ir_stride(); //zb
       }

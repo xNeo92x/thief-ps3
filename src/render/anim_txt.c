@@ -416,6 +416,29 @@ void ectsAnimTxtUpdateAll(void)
          ectsAnimTxtGetFrame(yet_another_secret_list[i]);
 }
 
+#ifdef DARK_PLATFORM_PS3
+void ectsAnimTxtEachFrame(IRes *me, void (*visit)(struct grs_bitmap *bitmap))
+{
+   int i;
+   if (!me)
+   {
+      for (i=0; i<MAX_SECRET_TXT; i++)
+         if (yet_another_secret_list[i])
+            ectsAnimTxtEachFrame(yet_another_secret_list[i], visit);
+   }
+   else
+   {
+      ectsAnimInfo *animData = GetResAnimData(me);
+      if (!animData)
+         visit((grs_bitmap *)IRes_DataPeek(me));
+      else
+         for (i=0; i<animData->cnt; i++)
+            if (animData->frame_hnd[i])
+               visit((grs_bitmap *)IRes_DataPeek(animData->frame_hnd[i]));
+   }
+}
+#endif
+
 // @TBD: this doesn't have any sort of good correspondent in the new
 // resource model. Do we care?
 void  ectsAnimTxtRemapAll(int *mapping, int cnt)

@@ -240,6 +240,21 @@ BOOL cPhysSphereModel::CheckTerrainCollision(tPhysSubModId i, mxs_real t0, mxs_r
             return FALSE;
          }
 
+         // As for spheres below: without this, the legs of the player at a
+         // wall can collide forever in one frame.
+         if (!IsLocationControlled() && GetDynamics()->CollisionCount() > kMaxFrameCollisions)
+         {
+            cFaceContact newContact(PortalRaycastCell, PortalRaycastFindPolygon());
+
+            if (config_is_defined("warn_collision_count"))
+               Warning(("Too many collisions: stopping object %d(%d)\n", GetObjID(), i));
+
+            CreateTerrainContact(i, newContact.GetPoly(), newContact.GetObjID());
+            PhysEmergencyStop(this, i, dt);
+            *ppClsn = NULL;
+            return TRUE;
+         }
+
          // And create the collision
          *ppClsn = new cPhysClsn(kPC_TerrainFace, t0, coll_time, hit.vec,
                                  this, i, hit.vec, 

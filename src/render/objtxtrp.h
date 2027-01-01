@@ -18,6 +18,11 @@
 // call at runtime - return a MAX_REPL_TXT array of IRes *'s
 EXTERN IRes **ObjTxtReplaceForObj(ObjID obj);
 
+#ifdef DARK_PLATFORM_PS3
+// Calls a function with all textures that objects have instead of their models' own ones.
+EXTERN void ObjTxtReplaceEach(void (*visit)(IRes *texture));
+#endif
+
 // for dropping textures refered to by TxtReplace
 EXTERN void ObjTxtReplaceDropIRes(IRes *drop_me);
 EXTERN void ObjTxtReplaceDropAll(void);

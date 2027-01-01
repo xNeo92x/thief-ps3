@@ -5,6 +5,11 @@
 
 #include <darklimit.h>
 
+#ifdef DARK_PLATFORM_PS3
+// All textures of a level stay in video memory, those of the models included.
+#define LGD3D_MAX_TEXTURES 4096
+#else
 #define LGD3D_MAX_TEXTURES DARK_LIMIT_RUNTIME_TERRAIN_TEXTURES
+#endif
 
 #endif

@@ -255,6 +255,10 @@ extern errtype ButtonListDestroy(ButtonList* button);
 // the number written to out.
 EXTERN int ButtonListNavTargets(Rect* out, int max);
 
+// Buttons of a list that are no targets at the moment, one bit for each of the
+// first 32 (empty places of the shop).
+EXTERN void ButtonListNavSkip(ButtonList* list, ulong buttons);
+
 //--------------------------------------------
 // ButtonListEnableKeyboard
 //

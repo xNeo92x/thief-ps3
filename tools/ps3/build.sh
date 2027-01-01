@@ -12,3 +12,8 @@ if [ ! -f "$build/build.ninja" ]; then
     -DPS3_PROFILE=$profile
 fi
 cmake --build "$build" ${1:+--target "$@"}
+# The PS3 cannot read or write a float at every address, and only the real one tells.
+if [ "$build/thief-runner" -nt "$build/floats-checked" ]; then
+  python3 "$root/tools/ps3/checkfloats.py" ppu-objdump "$build/thief-runner"
+  touch "$build/floats-checked"
+fi

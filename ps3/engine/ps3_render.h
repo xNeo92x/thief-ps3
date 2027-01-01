@@ -20,9 +20,24 @@ bool Ps3RenderCommand(const char *name, const char *arguments);
 // ---- For drawing with other programs (ps3_scene.cpp) ------------------------------
 
 // Sends the engine's triangles so far and sets the viewport of the 3D scene.
-// The engine's state is sent again before its next triangles. False outside of
-// a frame.
-bool Ps3RenderBeginDirect();
+// The engine's state is sent again before its next triangles. The result is 0
+// outside of a frame. It is the same as at the last call if nobody else has
+// changed the RSX's state since; "user" says who is calling.
+unsigned Ps3RenderBeginDirect(const void *user);
+// The engine's screen in its pixels.
+void Ps3RenderGetScreen(int *width, int *height);
+// In the engine's pixels.
+void Ps3RenderSetScissor(float x0, float y0, float x1, float y1);
+// The depth is divided into layers: what is drawn in one of them is in front of all in
+// the next ones. The one who changes the layer has to change it back to the last one.
+enum ePs3DepthLayer
+{
+   kPs3DepthFrontNear, // as below, but before the near plane
+   kPs3DepthFront,     // what the engine draws over the scene, without a depth test: the weapon
+   kPs3DepthNear,      // before the near plane, see ps3_scene.h
+   kPs3DepthScene      // all the rest
+};
+void Ps3RenderSetDepthLayer(ePs3DepthLayer layer);
 // A texture of the render backend, by its handle.
 void Ps3RenderBindTexture(unsigned char unit, const void *texture, bool wrap);
 // For the [frames] line.

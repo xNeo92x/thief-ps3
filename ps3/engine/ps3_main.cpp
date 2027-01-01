@@ -129,7 +129,9 @@ void Engine(void *)
    for (const std::string &argument : s_arguments)
       arguments.push_back(argument.c_str());
    PlatformDiagnosticsStartSession(arguments[0], (int)arguments.size(), arguments.data());
+   Ps3WatchStart();
    const int result = _AppMain((int)arguments.size(), arguments.data());
+   Ps3WatchStop();
    Ps3Log("[main] the engine returned %d\n", result);
 }
 

@@ -668,7 +668,7 @@ void md_transform_subobj(int i)
       mdd_light_cback(s->light_num
          ,&mdd.buff_lights[light_start]
          ,&mdd.lights[s->light_start]
-         ,&mdd.points[s->point_start]
+         ,mdd.points // mds_light::point counts from the model's first point
          ,md_buff_point(s->point_start) );
    }
 

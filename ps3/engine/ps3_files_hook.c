@@ -2,6 +2,8 @@
 // calls. A C file of its own: newlib's table does not compile as C++.
 #include "ps3_files.h"
 
+#include <ps3_base.h>
+
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
@@ -31,6 +33,12 @@ static int OpenHook(struct _reent *r, const char *file, int flags, int mode)
    if (fd >= 0 && state == kPs3FileMissing)
       Ps3FilesAdded(path, 0);
    return fd;
+}
+
+static _ssize_t ReadHook(struct _reent *r, int fd, void *data, size_t length)
+{
+   Ps3WatchAlive(); // loading a level takes longer than any picture
+   return s_old.read_r(r, fd, data, length);
 }
 
 static int StatHook(struct _reent *r, const char *file, struct stat *st)
@@ -140,6 +148,7 @@ void Ps3FilesHook(void)
 {
    s_old = __syscalls;
    __syscalls.open_r = OpenHook;
+   __syscalls.read_r = ReadHook;
    __syscalls.stat_r = StatHook;
    __syscalls.stat64_r = StatHook;
    __syscalls.fstat_r = FstatHook;

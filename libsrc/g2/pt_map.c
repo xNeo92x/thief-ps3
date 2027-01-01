@@ -73,8 +73,13 @@ static int scanline;
   static double convert_hack;
   #define HACK_VALUE ((double) (1 << 18) * (1 << 18) * 1.5)
 
+#ifdef DARK_BIG_ENDIAN
+  #define fast_float_to_fix(x)  \
+     (convert_hack = (x) + HACK_VALUE, ((fix *) &convert_hack)[1])
+#else
   #define fast_float_to_fix(x)  \
      (convert_hack = (x) + HACK_VALUE, * (fix *) &convert_hack)
+#endif
 
 #else
 

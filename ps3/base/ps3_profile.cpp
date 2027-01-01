@@ -199,6 +199,15 @@ void Ps3ZoneEnd(void)
       EndFrame(ticks);
 }
 
+void Ps3ZonePrintOpen(void)
+{
+   char line[400] = "";
+   size_t length = 0;
+   for (int i = 1; i <= s_depth && i < kDepth && length < sizeof(line); ++i)
+      length += snprintf(line + length, sizeof(line) - length, " > %s", s_nodes[s_stack[i]].name);
+   Ps3Log("[zone] in%s\n", line);
+}
+
 void Ps3ZoneCommand(const char *arguments)
 {
    float seconds = 5.0f;

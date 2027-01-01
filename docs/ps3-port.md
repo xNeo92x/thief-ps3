@@ -40,8 +40,9 @@ is visible.
 - **Byte order.** The PS3 is big-endian, all game files are little-endian. The
   engine converts while loading (and back while saving), so the user's files
   stay as they are and savegames remain compatible with the PC version.
-- **Renderer.** World geometry is static and lies in video memory, see below.
-  Models are to follow: transformed and lit in vertex programs.
+- **Renderer.** Everything the level consists of lies in video memory from the start:
+  geometry, lightmaps, textures, models. Objects and creatures are moved and lit by
+  vertex programs, particles are turned into squares by the vertex fetch. See below.
 - **Picture.** 3D is drawn at 1920x1080 with a real 16:9 view. The engine's 2D
   canvas for the HUD has 960x540 points, which the RSX doubles; the menus have
   640x480. The size is fixed: when the game mode had to change it, it started
@@ -60,7 +61,7 @@ is visible.
 
 `ps3/engine/ps3_world.c` (the engine's side) and `ps3_scene.cpp` (the RSX's side)
 draw the level's polygons, the sky and the water. The engine still decides which
-cells are visible (`portal_traverse_scene`) and draws the objects.
+cells are visible (`portal_traverse_scene`) and in which order objects are drawn.
 
 - **When a mission has been loaded**, all its polygons become triangles in video
   memory (28 bytes per vertex: place, texture and lightmap coordinates), all
@@ -82,19 +83,61 @@ cells are visible (`portal_traverse_scene`) and draws the objects.
 - **Water** is drawn in its turn between the transparent objects.
 - **Textures that move** over the world (flowing water) get the movement as two
   vectors in the vertex program.
-- The engine's own drawing stays in place (`!world 0`): for comparisons, and when the
-  camera is in no cell.
+- **Fog** is calculated per pixel. Behind a closed door everything is black, as in the
+  engine.
+- When the camera is in no cell, because the view has been pushed into a wall, the
+  nearest one is drawn. The engine draws nothing then.
+- The engine's own drawing stays in place for comparisons (`!world 0`).
 
-The near plane is 0.1 units (the engine's was 1, with the depth of nearer places
-clamped to 0). Clamping is no way out on the RSX: with it, the chip drops triangles
-that reach behind the eye. When a wall is closer than 0.17 units, the near plane moves
-towards the eye for that frame. `lgd3d_set_zbias` scales its offset with the near plane,
-so that objects keep the distance from walls they had.
+**Depth.** The near plane is 0.1 units (the engine's was 1, with the depth of nearer
+places clamped to 0). Two ways to get closer do not work on the RSX: with depth clamping
+it drops triangles that reach behind the eye, and depth as floating point numbers is less
+precise here and stops the early rejection of hidden pixels (16 hidden layers: 9 ms
+instead of 1.9). So the depth buffer is divided (`Ps3RenderSetDepthLayer`): walls and
+objects closer than 0.17 units are drawn into a layer of their own in front of the scene,
+with a near plane at 0.002. Two more layers in front of it hold the weapon and the arm,
+which the engine drew without a depth test over everything else.
+`lgd3d_set_zbias` scales its offset with the near plane, so that objects keep the
+distance from walls they had.
+
+## Objects, creatures, particles
+
+`ps3_model.c` and `ps3_particles.c` (the engine's side), `ps3_mesh.cpp` (the RSX's side).
+
+- **When a mission has been loaded**, every model that occurs in it becomes triangles in
+  video memory, with all its textures, all pictures of the moving ones and those that
+  replace others (`objmodelPrepareAll`). `MISS1.MIS` takes 0.12 s for 136 textures,
+  `MISS2.MIS` 0.25 s for 270. Nothing is loaded into video memory while playing.
+- **Each frame** the PPE hands over one matrix per part of the model (doors, levers,
+  limbs), up to 4 near and 8 distant lamps, colours and textures. The vertex program
+  `model.vcg` moves the corners and calculates the light as `render/mlight.c` does,
+  including materials that shine themselves. The skin between two limbs of a creature
+  turns by a share of the limb's angle; each corner knows its share.
+- **Which lamps reach an object** is decided by rays through the level. The engine sent
+  one to each lamp whenever an object moved (1.1 ms per frame in the first room). For
+  the picture there is now one test per object and frame, four if it moves, and all of
+  them when it gets into another cell (`objGetDrawShadows`). The AI and the light gem
+  still get exact values.
+- **The HUD** uses the same path for compass, shields and the chosen things. The pictures
+  in the shop are drawn by the engine's software renderer `g2`, which had never run on a
+  big-endian machine: a pointer and an integer shared their memory.
+- **Particles** (flames, smoke, sparks) are 16 bytes each. The vertex fetch repeats them
+  for the four corners of a square (`rsxSetFrequencyDividerOperation`), and the pixel
+  program draws the disc. Only the few kinds with pictures of their own (flies, lightning)
+  go through the engine.
+- **See-through objects** keep the engine's order, back to front. Objects at the same
+  distance now stay in the order they were collected in; the library's sorting function
+  changed it at will. An object that is see-through as a whole (`RenderAlpha`) first
+  writes its depth, so that its back does not shine through its front.
+- The engine's own drawing stays in place for comparisons (`!models 0`).
 
 **Checked** with pictures from both renderers at the same place, the game's clock
-stopped: 40 random places in each of `MISS1` to `MISS6` in the emulator and 24 in
-`MISS3` on the console. 98.7-100 % of the pixels have the same value, the rest differs by
-rounding and along edges.
+stopped: 14-40 random places in each of the 17 missions in the emulator and 39 on the
+console (`MISS1`, `MISS2`, `MISS4`, `MISS6`). Typically 96-99 % of the pixels have the
+same value, and less than 1 % differ by more than 8 of 255 steps: edges of particles, the
+weapon and the turning things in the HUD, which move on between the two pictures. Larger
+differences were places where the test had put the camera into a wall. There the new
+renderer shows more of the level.
 
 ## Sound
 
@@ -164,6 +207,7 @@ starts 900 sounds within a minute.
 | `tools/ps3/pctests/run.sh` | tests of the aim assist's arithmetic, on the PC |
 | `tools/ps3/soundcheck.py folder` | checks the recordings `ps3_hwtest` makes of the mixer |
 | `tools/ps3/leaks.py log` | names the functions in the lists of `!leaks` |
+| `tools/ps3/checkfloats.py` | finds float accesses the console cannot do; `build.sh` runs it after linking |
 | `PS3_BUILD=build-profile tools/ps3/build.sh thief2` | a build that measures the parts of a frame |
 
 `tools/ps3/env.sh` explains the settings (toolchain folder, console address).
@@ -183,27 +227,67 @@ next to each other. The names are the engine's own Tracy zones
 (`ps3/base/ps3_profile.h`, `ps3/profile/tracy`). `PS3_BUILD=build-profile` also makes
 `ps3.py` and `rpcs3.sh` take that build.
 
-To compare the renderers: `!cell 517976656 89 31` goes to a cell chosen by the number,
-`!clock 0` stops the game, `!shot new`, `!world 0`, `!frames 3`, `!shot old`.
+To compare the renderers: `!cell 517976656 89 31` goes to a cell chosen by the number
+(`!stand` to a place on the floor, `!visit 3 2` to the third creature), `!clock 0` stops the
+game, `!shot new`, `!world 0`, `!models 0`, `!frames 3`, `!shot old`.
+
+`[frames]` in the log counts the RSX's waiting for the PPE as its work. With `!gpu 1` the
+RSX begins when a picture is complete, and the line shows what it really needs.
+
+If no picture is finished for 15 seconds, a thread writes `[watch]` lines: the open
+zones and the calls the engine is in (`ps3/base/ps3_watch.cpp`). After a minute the
+program ends, so that the console does not have to be switched off.
 
 ## State (2027-01-01)
 
-**Runs on the console:** the training mission (`MISS1.MIS`) at 1920x1080 with
-sound. Sword fight and archery in the yard: mostly 57-60 fps; single frames are
-lost when sounds are loaded. Movement, bow, aim assist and the training's voices
-work; the menus with the D-pad have only been tried in the emulator.
+**Runs on the console:** all 17 missions load and run at 1920x1080 with sound. Only the
+training mission has really been played there; the others have been visited at nine places
+each. The way from the end of a mission over the debriefing, the briefing and the shop
+into the next one works with the pad alone, and so do quick saving and loading (2-6 s).
 
-Work per frame on the console, with the world renderer (in brackets: the engine's):
+Work per frame on the console with all renderers (in brackets: the engine's):
 
-| Place | PPE | RSX | fps |
+| Place | PPE | RSX |
+| --- | --- | --- |
+| `MISS1`, start room | 5.3-6.1 ms (10.5) | 3.5-4.2 ms (6.7) |
+| `MISS1`, yard | 4.5 ms (8.2) | 3.3 ms (5.4) |
+| `MISS2`, start | 11.2-12.3 ms (13.6) | 9.3 ms (10.1) |
+
+Drawing now takes 1.9-3.1 ms of the PPE's time (the engine: 7-9 ms): which cells are
+visible 0.5-0.7, objects 0.25-0.5, putting cells and objects in order 0.3, world 0.1-0.2,
+HUD 0.5. The rest is the game itself.
+
+Nine places in every mission (`!stand`, standing for 5 seconds). 122 of the 153 run at 57
+fps or more:
+
+| Mission | fps: median, lowest | PPE: mean, highest | longest frame |
 | --- | --- | --- | --- |
-| `MISS1`, start room | 9.1 ms (10.5) | 4.9 ms (6.7) | 59.9 |
-| `MISS1`, yard | 6.7 ms (8.2) | 4.3 ms (5.4) | 59.9 |
-| `MISS2`, start | 12.9-13.9 ms (13.6) | 8.0-8.9 ms (10.1) | 57.6-59.8 |
-| `MISS2`, start, looking back | 9.6 ms (8.9) | 3.9 ms (3.4) | 59.9 |
+| `MISS1` | 60, 56 | 4.4, 6.1 ms | 46 ms |
+| `MISS2` | 60, 55 | 9.2, 12.0 ms | 133 ms |
+| `MISS3` | 60, 51 | 10.0, 19.2 ms | 309 ms |
+| `MISS4` | 60, 55 | 12.7, 18.0 ms | 140 ms |
+| `MISS5` | 60, 58 | 9.5, 14.7 ms | 88 ms |
+| `MISS6` | 60, 59 | 9.2, 13.4 ms | 45 ms |
+| `MISS7` | 60, 58 | 11.2, 15.2 ms | 85 ms |
+| `MISS9` | 60, 53 | 11.0, 18.8 ms | 115 ms |
+| `MISS10` | 60, 58 | 7.7, 9.0 ms | 111 ms |
+| `MISS11` | 60, 57 | 11.7, 14.6 ms | 118 ms |
+| `MISS12` | 60, 55 | 12.7, 16.8 ms | 194 ms |
+| `MISS13` | 59, 56 | 11.3, 16.8 ms | 102 ms |
+| `MISS14` | 60, 56 | 10.7, 17.0 ms | 129 ms |
+| `MISS15` | 60, 51 | 12.6, 19.8 ms | 64 ms |
+| `MISS16` | 46, 27 | 22.5, 36.2 ms | 159 ms |
+| `MISS17` | 60, 46 | 13.7, 21.9 ms | 114 ms |
+| `MISS18` | 59, 50 | 15.3, 20.2 ms | 103 ms |
 
-Where the 9.1 ms go: objects 2.6 (of it lights 1.1, models 0.6, particles 0.6), HUD 1.5,
-which cells are visible 1.1, comparing the 2D canvas 1.0, world 0.1, game logic 2.4.
+What is missing for 60 fps everywhere is not the renderer:
+
+- **Creatures:** 0.17 ms each per frame for their animation, whether anyone sees them or
+  not. `MISS16` has 70 of them: 12 ms.
+- **Mission scripts:** in `MISS16` the script `HotPlateControl` takes 12 ms for one
+  message and gets one in nearly every frame.
+- **Sounds** are read from the disk and decoded in the game thread when they start. That
+  makes most of the long frames (20-100 ms).
 
 **Aim assist** (`src/dark/bowaim.h` the arithmetic, `bowaim.cpp` the engine's
 side; settings `bow_aim_assist` 0..2 and `bow_aim_speed`):
@@ -235,6 +319,11 @@ In the emulator one shot was 0.5 ft off (23 ft away, the bow drawn by half, he t
   does the same on the PC.
 - A transparent object switched blending off for everything drawn after it: water was
   opaque when a flame was behind it (`rendobj.cpp`, `rq_render_queue`).
+- A thing with a point as its shape that collided with more surfaces in one frame than the
+  engine allows stayed in an endless loop (`phmodsph.cpp`, `CheckTerrainCollision`).
+- A game saved after a start with `quickstart` could not be loaded: the mission loop did
+  not know which mission was running (`drkmislp.cpp`, `MissionLoopEnterMission`).
+- In the shop the pad could go to empty places, but not show or buy the things.
 
 **Behaviour that looks like an error but is the engine's own:** a sword that hits
 the player jerks the head in the direction of the blade (`weapreac.cpp`). If the
@@ -248,12 +337,17 @@ appear on the PC, in the same number.
   is no crash report.
 - `lfs`, `lfd`, `stfs` and `stfd` end the thread at an address that is not a
   multiple of 4; integer accesses work everywhere. The emulator hides this.
+  `PS3_BUILD=build-align tools/ps3/build.sh thief2` makes a build that prints
+  the places where the engine uses such pointers.
+- **GCC makes unaligned float accesses itself**, for packed structures on the stack and
+  even out of `memcpy(&value, pointer, 4)`. Saving a game ended the engine's thread that
+  way. Files where this happens are compiled with `-mstrict-align` (`cmake/Ps3Port.cmake`).
+  `tools/ps3/checkfloats.py` follows the stack addresses through the finished program and
+  runs after every build; `checkfloats.py --notes BUILD` asks the compiler about every
+  float access of every file.
 - In video memory every access at an address that is not a multiple of its size ends
   the thread, integer ones too. `ps3_memory.c` keeps to that when it writes there
   (`ps3_hwtest`, command `align`).
-  `PS3_BUILD=build-align tools/ps3/build.sh thief2` makes a build that prints
-  such places. `MISS1.MIS` is clean, and so are the first 40 seconds of
-  `MISS2.MIS` (start, running, a fight with a guard, the menu after death).
 - Data files stay little-endian and are converted while loading
   (`h/diskorder.h`; `tools/ps3/disktables.py` makes the tables). The object
   database was compared with the PC version after loading.
@@ -261,7 +355,7 @@ appear on the PC, in the same number.
 
 **Next**
 
-1. Objects and creatures on the RSX: fixed vertex buffers, moved and lit by vertex
-   programs.
-2. Sounds read ahead by a thread of their own instead of in the game thread.
-3. Other missions, savegames, brightness, movies.
+1. Animation of the creatures: on an SPU, and less often for those nobody sees.
+2. Faster mission scripts.
+3. Sounds read ahead by a thread of their own instead of in the game thread.
+4. Loading a level (up to 18 s), brightness, movies.

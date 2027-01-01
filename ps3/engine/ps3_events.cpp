@@ -20,6 +20,7 @@
 extern "C" void CommandExecute(char *command);
 extern "C" uint32_t dbSave(const char *file, uint32_t parts);
 extern "C" int Ps3WorldCommand(const char *name, const char *arguments); // ps3_world.h
+extern "C" int Ps3ModelCommand(const char *name, const char *arguments); // ps3_model.h
 
 #ifdef DARK_TEST_COMMANDS
 // ps3_test.cpp
@@ -48,9 +49,15 @@ namespace
 //   !record name seconds        writes what is played to USRDIR/name.raw
 //   !sounds 0|1                 prints every sound that starts
 //   !mute 0|1                   silent output
+//   !stats                      prints the [frames] line now
+//   !gpu 0|1                    the RSX begins when a picture is complete: then
+//                               [frames] shows how long it really works
 //   !aniso 1|2|4                samples of the texture filter
 //   !world 0|1                  who draws the level: the engine or ps3_world.c
+//   !models 0|1                 the same for objects, creatures and particles
 //   !world list kind            cells with sky (1) or water (2)
+//   !world cells                the cells of the next picture, near ones first
+//   !fog feet [r g b]           fills the whole level with fog that ends at this distance
 //   !leaks [all]                which memory was not freed, see ps3_leaks.c
 //   !zones [seconds] [ms]       how long the parts of a frame take, see ps3_profile.h
 //   !go, !look, !where, !clock, !send ...   see ps3_test.cpp
@@ -189,7 +196,8 @@ void Command(char *line)
    else if (!strcmp(line, "!exit"))
       s_exit = true;
    else if (!Ps3RenderCommand(line + 1, arguments) && !Ps3SoundCommand(line + 1, arguments) &&
-            !Ps3WorldCommand(line + 1, arguments) && !Ps3TestCommand(line + 1, arguments))
+            !Ps3WorldCommand(line + 1, arguments) && !Ps3ModelCommand(line + 1, arguments) &&
+            !Ps3TestCommand(line + 1, arguments))
       Ps3Log("[console] unknown command %s\n", line);
 }
 

@@ -121,10 +121,25 @@ extern "C" {
     // For renderers that draw by themselves: the render backend's texture of a
     // bitmap, loaded if necessary and marked as used in this frame.
     extern void *lgd3d_use_texture(grs_bitmap *bm);
+    extern int lgd3d_texture_count(void); // how many there have been
     // The bitmap as R, G, B, A bytes, to be freed.
     extern uchar *lgd3d_texture_pixels(grs_bitmap *bm);
     // Counts the changes of palettes, which also change these pixels.
     extern uint lgd3d_palette_changes(void);
+    // How the next polygon would be drawn.
+    typedef struct
+    {
+       double z_scale, z_offset;  // depth = z_scale - z_offset / distance
+       float x_offset, y_offset;  // of the canvas
+       float alpha;               // 0..1
+       float fog_distance;        // where everything is fog, 0: there is none
+       float fog_color[3];
+       BOOL blend, zwrite, zcompare, wrap;
+       BOOL usual;                // FALSE: more is set than can be told here
+    } sLgd3dState;
+    extern void lgd3d_get_state(sLgd3dState *state);
+    // Color of solid polygons: 0xaarrggbb.
+    extern uint32 lgd3d_solid_color(void);
 
     extern void lgd3d_start_frame(int frame);  // frame count passed to texture manager
     extern void lgd3d_end_frame(void);

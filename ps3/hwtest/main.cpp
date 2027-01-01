@@ -274,6 +274,154 @@ void GpuTests()
    EndFrame();
 }
 
+// ---- Depth formats -----------------------------------------------------------------
+
+// Which order of two surfaces the depth buffer can still tell, and what it costs.
+struct sDepthCase
+{
+   const char *name;
+   bool isFloat, reversed;
+   u32 cullFormat;
+   double near;
+};
+
+// z = scale * w - offset, before the division by w.
+void GetDepth(const sDepthCase &test, double &scale, double &offset)
+{
+   const double far = 4096.0;
+   scale = test.reversed ? 0.0 : far / (far - test.near);
+   offset = test.reversed ? -test.near : test.near * scale;
+}
+
+void DepthState(const sDepthCase &test)
+{
+   gcmContextData *context = Context();
+   CommonState(true);
+   rsxSetDepthFormat(context, test.isFloat ? GCM_DEPTH_FORMAT_FLOAT : GCM_DEPTH_FORMAT_FIXED);
+   rsxSetZCullControl(context, test.reversed ? GCM_ZCULL_GREATER : GCM_ZCULL_LESS, test.cullFormat);
+   rsxSetClearDepthStencil(context, test.reversed ? 0 : test.isFloat ? 0x7f000000 : 0xffffff00);
+   rsxClearSurface(context, GCM_CLEAR_M);
+   rsxSetDepthFunc(context, test.reversed ? GCM_GEQUAL : GCM_LEQUAL);
+}
+
+// A slanted wall at the distance w in one tile of the picture, "behind" times further away.
+void SlantedWall(sVertex *v, const sDepthCase &test, double w, double behind, bool large, int column, int row,
+   int columns, int rows, u32 color)
+{
+   static const double small[4][2] = {{-0.7, -0.7}, {0.7, -0.7}, {0.7, 0.7}, {-0.7, 0.7}};
+   static const double big[4][2] = {{-1.5, -1.5}, {4.0, -1.5}, {4.0, 1.5}, {-1.5, 1.5}};
+   double scale, offset;
+   GetDepth(test, scale, offset);
+   for (int i = 0; i < 4; ++i)
+   {
+      const double a = large ? big[i][0] : small[i][0], b = large ? big[i][1] : small[i][1];
+      const double depth = w * (1.0 + 0.6 * a + 0.2 * b) * (1.0 + behind);
+      const double x = w * 1.2 * a * (1.0 + behind), y = w * 0.9 * b * (1.0 + behind);
+      v[i].position[0] = (f32)((x + depth * (2 * column + 1 - columns)) / columns);
+      v[i].position[1] = (f32)((y + depth * (2 * row + 1 - rows)) / rows);
+      v[i].position[2] = (f32)(scale * depth - offset);
+      v[i].position[3] = (f32)depth;
+      v[i].color = color;
+      v[i].uv[0] = (f32)a;
+      v[i].uv[1] = (f32)b;
+   }
+}
+
+void DepthTests()
+{
+   gcmContextData *context = Context();
+   const sDepthCase cases[] = {
+      {"fixed, near 0.1", false, false, GCM_ZCULL_LONES, 0.1},
+      {"fixed, near 0.002", false, false, GCM_ZCULL_LONES, 0.002},
+      {"float, near 0.002", true, false, GCM_ZCULL_LONES, 0.002},
+      {"float, reversed, near 0.002, msb", true, true, GCM_ZCULL_MSB, 0.002},
+      {"float, reversed, near 0.002, lones", true, true, GCM_ZCULL_LONES, 0.002},
+      {"float, reversed, near 0.1, msb", true, true, GCM_ZCULL_MSB, 0.1},
+      {"fixed, reversed, near 0.002, msb", false, true, GCM_ZCULL_MSB, 0.002},
+   };
+   const double distances[] = {2, 10, 50, 200, 1000};
+   const double behind[] = {1e-2, 1e-3, 3e-4, 1e-4, 3e-5};
+   const int kTiles = 5;
+   u32 *pixels = (u32 *)malloc(kWidth * kHeight * 4);
+   if (!pixels)
+      return;
+   for (const sDepthCase &test : cases)
+   {
+      // How much of the nearer wall stays visible when the other one is drawn after it.
+      int seen[2][kTiles][kTiles] = {};
+      for (int pass = 0; pass < 2; ++pass)
+      {
+         BeginFrame();
+         DepthState(test);
+         Bind(s_color);
+         u32 offset;
+         sVertex *v = (sVertex *)FrameAlloc(kTiles * kTiles * 8 * sizeof(sVertex), 128, &offset);
+         BindVertices(offset, GCM_LOCATION_CELL);
+         for (int i = 0; i < kTiles * kTiles; ++i)
+         {
+            const int column = i % kTiles, row = i / kTiles;
+            SlantedWall(v + i * 8, test, distances[row], 0.0, false, column, row, kTiles, kTiles, 0xff0000ff);
+            SlantedWall(v + i * 8 + 4, test, distances[row], behind[column], true, column, row, kTiles, kTiles,
+               0x00ff00ff);
+            rsxSetScissor(context, (u16)(column * kWidth / kTiles), (u16)((kTiles - 1 - row) * kHeight / kTiles),
+               kWidth / kTiles, kHeight / kTiles);
+            rsxDrawVertexArray(context, GCM_TYPE_QUADS, i * 8, pass ? 8 : 4);
+         }
+         rsxSetScissor(context, 0, 0, kWidth, kHeight);
+         EndFrame();
+         if (!ReadScreen(pixels))
+            break;
+         for (u32 y = 0; y < kHeight; ++y)
+            for (u32 x = 0; x < kWidth; ++x)
+               if ((pixels[y * kWidth + x] & 0xffff00) == 0xff0000)
+                  ++seen[pass][kTiles - 1 - y * kTiles / kHeight][x * kTiles / kWidth];
+      }
+      Ps3Log("[depth] %s: visible %% of a wall, 1e-2, 1e-3, 3e-4, 1e-4, 3e-5 before another one\n", test.name);
+      for (int row = 0; row < kTiles; ++row)
+      {
+         char line[128];
+         int length = snprintf(line, sizeof(line), "[depth]   distance %4.0f:", distances[row]);
+         for (int column = 0; column < kTiles; ++column)
+            length += snprintf(line + length, sizeof(line) - length, " %6.2f",
+               100.0 * seen[1][row][column] / (seen[0][row][column] ? seen[0][row][column] : 1));
+         Ps3Log("%s\n", line);
+      }
+
+      // What the early rejection is worth with this format.
+      for (int frontFirst = 0; frontFirst < 2; ++frontFirst)
+      {
+         BeginFrame();
+         u32 offset;
+         double scale, shift;
+         GetDepth(test, scale, shift);
+         sVertex *v = (sVertex *)FrameAlloc(4 * 16 * sizeof(sVertex), 128, &offset);
+         for (int i = 0; i < 16; ++i)
+         {
+            const double w = 5.0 * (frontFirst ? i + 1 : 16 - i);
+            Quad(v + i * 4, -1, -1, 1, 1, (f32)(scale - shift / w), 0xffffffff, 12);
+         }
+         float clear = 0;
+         const float ms = MeasureGpu([&] {
+            DepthState(test);
+            Bind(s_lightmapped);
+            BindImage(0, kTrilinear);
+            BindImage(1, kNoMipmaps, &s_light);
+            BindVertices(offset, GCM_LOCATION_CELL);
+            rsxDrawVertexArray(context, GCM_TYPE_QUADS, 0, 4 * 16);
+         });
+         clear = MeasureGpu([&] { DepthState(test); });
+         Ps3Log("[depth]   16 layers %s: %.3f ms, clear %.3f ms\n", frontFirst ? "front to back" : "back to front",
+            ms - clear, clear);
+         EndFrame();
+      }
+   }
+   free(pixels);
+   BeginFrame();
+   rsxSetDepthFormat(context, GCM_DEPTH_FORMAT_FIXED);
+   rsxSetZCullControl(context, GCM_ZCULL_LESS, GCM_ZCULL_LONES);
+   EndFrame();
+}
+
 void CpuTests()
 {
    const u32 kSize = 8 * 1024 * 1024;
@@ -558,6 +706,8 @@ int main(int argc, const char **argv)
             free(memory);
             VideoMemoryTest();
          }
+         else if (!strcmp(line, "depth"))
+            DepthTests();
          else if (!strcmp(line, "shot"))
             SaveScreen(PS3_USR_DIR "/shot.ppm");
       }

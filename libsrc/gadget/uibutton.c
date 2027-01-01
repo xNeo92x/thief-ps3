@@ -607,6 +607,7 @@ void buttonlist_draw_func(void* data, LGadBox* box)
 // Live button lists, for ButtonListNavTargets.
 #define kMaxNavLists 32
 static ButtonList* gNavLists[kMaxNavLists];
+static ulong gNavSkip[kMaxNavLists];
 
 static void nav_register(ButtonList* list)
 {
@@ -614,7 +615,14 @@ static void nav_register(ButtonList* list)
    for (i = 0; i < kMaxNavLists; i++)
       if (gNavLists[i] == list) return;
    for (i = 0; i < kMaxNavLists; i++)
-      if (!gNavLists[i]) { gNavLists[i] = list; return; }
+      if (!gNavLists[i]) { gNavLists[i] = list; gNavSkip[i] = 0; return; }
+}
+
+void ButtonListNavSkip(ButtonList* list, ulong buttons)
+{
+   int i;
+   for (i = 0; i < kMaxNavLists; i++)
+      if (gNavLists[i] == list) gNavSkip[i] = buttons;
 }
 
 static void nav_unregister(ButtonList* list)
@@ -640,6 +648,7 @@ int ButtonListNavTargets(Rect* out, int max)
       for (b = 0; b < list->num_buttons && count < max; b++)
       {
          Rect r = list->rvec[b];
+         if (b < 32 && (gNavSkip[i] >> b & 1)) continue;
          if (RectWidth(&r) <= 0 || RectHeight(&r) <= 0) continue;
          r.ul.x += ox; r.lr.x += ox;
          r.ul.y += oy; r.lr.y += oy;

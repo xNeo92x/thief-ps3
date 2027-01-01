@@ -8,7 +8,8 @@ add_library(ps3_base STATIC
   base/ps3_memory.c
   base/ps3_stdio.c
   base/ps3_system.cpp
-  base/ps3_thread.cpp)
+  base/ps3_thread.cpp
+  base/ps3_watch.cpp)
 if(PS3_FIND_LEAKS)
   target_sources(ps3_base PRIVATE base/ps3_leaks.c)
 endif()

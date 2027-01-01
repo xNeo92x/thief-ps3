@@ -43,6 +43,9 @@ u32 FrameAllocUsed();
 void BeginFrame();
 // Hands the frame to the display queue.
 void EndFrame();
+// For measurements: the RSX begins a frame when it is complete, so that its time
+// does not contain waiting for the PPU.
+void HoldFrames(bool hold);
 // Number of the frame being built, counted from 1.
 u32 FrameNumber();
 // Waits until the RSX has executed all commands so far.
@@ -85,6 +88,11 @@ void Bind(const sFragmentProgram &program);
 // Draws parts of the bound vertex arrays as one sequence of primitives. A range
 // is (vertices - 1) << 24 | first vertex.
 void DrawRanges(u32 type, const u32 *ranges, u32 count);
+// Triangles by indices of 16 bits. Their array lies in video memory.
+void BindIndices(u32 offset);
+void DrawIndexedTriangles(u32 first, u32 count);
+// Constants of the vertex program, by the number of their register.
+void LoadConstants(u32 first, const f32 (*values)[4], u32 count);
 
 } // namespace rsx
 

@@ -1692,6 +1692,9 @@ void portal_render_scene(Position *pos, float zoom)
      // just go through it all and draw it in any order
      // but we don't draw any objects!
 
+#ifdef DARK_PLATFORM_PS3
+   cell = Ps3WorldNearestCell(&loc->vec, cell);
+#endif
    if (cell == CELL_INVALID) {
       bool save_state = punt_hardware_lighting;
 
