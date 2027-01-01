@@ -5,16 +5,22 @@
 //   !go x y z [heading]    puts the player there (feet, degrees)
 //   !look heading [pitch]  turns the player's view
 //   !face id [left up]     turns it to the middle of an object, or so many degrees
-//                          beside it
+//                          beside it; for creatures the bow's sight to the chest
 //   !where id ...          prints place, facing and speed of objects (0: player)
-//                          and how far the middle of the view is from them
+//                          and how far the middle of the view is from them, or the
+//                          bow's sight from a creature's chest
 //   !follow id ms times    prints that every ms milliseconds
+//   !joints id             prints where a creature's joints are, seen from its hips
+//                          (feet ahead, to its left and up) and from the middle of
+//                          the view (tangents to the right and down)
 //   !near feet             lists the objects with physics around the player
 //   !take id ...           puts objects into the player's inventory
 //   !send id message       sends a script message, for example TurnOn
 //   !walk id x y x y       lets an AI walk to and fro between two places
 //   !env NAME [value]      sets an environment variable, for example
 //                          DARK_OSM32_TRACE 1: what the mission's scripts do
+//   !noise ms times        starts a sound every ms milliseconds, one of eight that
+//                          differ in length: the heap must not grow by it
 //   !cast x y x y          walks along the AI's cells from one point to the other
 //   !path x y x y          the way an AI would take
 
@@ -41,6 +47,9 @@
 #include <playrobj.h>
 #include <simtime.h>
 
+#include <creatext.h>
+#include <crjoint.h>
+
 #include <drkplinv.h>
 
 #include <traitman.h>
@@ -48,6 +57,8 @@
 
 #include <scrptapi.h>
 #include <scrptmsg.h>
+
+#include <appsfx.h>
 
 #include <aiscrabl.h>
 #include <aipathdb.h>
@@ -59,7 +70,14 @@
 // Must be last header
 #include <dbmem.h>
 
-#define DEGREES (360.0f / 65536.0f)
+#define UNIT_DEGREES (360.0f / 65536.0f)
+
+#ifdef DARK_PLATFORM_PS3
+// bowaim.cpp
+EXTERN BOOL BowAimPlace(ObjID obj, float *left, float *up, float *dist);
+#else
+static BOOL BowAimPlace(ObjID, float *, float *, float *) { return FALSE; }
+#endif
 
 static struct
 {
@@ -157,32 +175,44 @@ static void Print(ObjID obj)
       PhysGetVelocity(obj, &speed);
    printf("[test] %u: %d at %.2f %.2f %.2f, facing %.1f %.1f %.1f, speed %.2f %.2f %.2f",
           (unsigned)GetSimTime(), obj, pos->loc.vec.x, pos->loc.vec.y, pos->loc.vec.z,
-          pos->fac.tz * DEGREES, pos->fac.ty * DEGREES, pos->fac.tx * DEGREES,
+          pos->fac.tz * UNIT_DEGREES, pos->fac.ty * UNIT_DEGREES, pos->fac.tx * UNIT_DEGREES,
           speed.x, speed.y, speed.z);
-   if (obj != PlayerObject())
+   float left, up, dist;
+   if (obj != PlayerObject() && BowAimPlace(obj, &left, &up, &dist))
+      printf(", sight %.2f left %.2f up of its chest (%.2f %.2f ft)", left, up,
+             tanf(left / 57.29578f) * dist, tanf(up / 57.29578f) * dist);
+   else if (obj != PlayerObject())
    {
       float heading, pitch;
       mxs_vector eye;
       mxs_angvec facing;
       CameraGetLocation(PlayerCamera(), &eye, &facing);
       Direction(obj, &heading, &pitch);
-      printf(", view %.2f left %.2f up of it", Half(facing.tz * DEGREES - heading),
-             Half(-(short)facing.ty * DEGREES - pitch));
+      printf(", view %.2f left %.2f up of it", Half(facing.tz * UNIT_DEGREES - heading),
+             Half(-(short)facing.ty * UNIT_DEGREES - pitch));
    }
    printf("\n");
 }
 
 static void Face(ObjID obj, float left, float up)
 {
-   float heading, pitch;
+   float heading, pitch, is_left, is_up, dist;
    mxs_vector eye;
    mxs_angvec view, facing;
 
-   Direction(obj, &heading, &pitch);
    CameraGetLocation(PlayerCamera(), &eye, &view);
    PhysGetSubModRotation(PlayerObject(), PLAYER_HEAD, &facing);     // relative to the body
-   facing.ty = (mxs_ang)(int)(-(pitch + up) / DEGREES);
-   facing.tz = (mxs_ang)(facing.tz + (int)((heading + left) / DEGREES) - view.tz);
+   if (BowAimPlace(obj, &is_left, &is_up, &dist))
+   {
+      facing.ty = (mxs_ang)(int)((short)view.ty - (up - is_up) / UNIT_DEGREES);
+      facing.tz = (mxs_ang)(int)(facing.tz + (left - is_left) / UNIT_DEGREES);
+   }
+   else
+   {
+      Direction(obj, &heading, &pitch);
+      facing.ty = (mxs_ang)(int)(-(pitch + up) / UNIT_DEGREES);
+      facing.tz = (mxs_ang)(facing.tz + (int)((heading + left) / UNIT_DEGREES) - view.tz);
+   }
    PosPropLock++;
    PhysicsListenerLock = TRUE;
    PhysSetSubModRotation(PlayerObject(), PLAYER_HEAD, &facing);
@@ -204,11 +234,36 @@ static void PrintModel(ObjID obj)
    }
 }
 
+static void PrintJoints(ObjID obj)
+{
+   const ObjPos *pos = ObjPosGet(obj);
+   if (!pos || !CreatureExists(obj))
+      return;
+   const float turn = pos->fac.tz * UNIT_DEGREES / 57.29578f;
+   mxs_vector eye;
+   mxs_angvec view;
+   mxs_matrix mat;
+   CameraGetLocation(PlayerCamera(), &eye, &view);
+   mx_ang2mat(&mat, &view);
+   for (int i = 1; i < kCJ_NumCreatureJoints; i++)
+   {
+      if (GetCreatureJointID(obj, i) < 0)
+         continue;
+      mxs_vector d, e;
+      mx_sub_vec(&d, &GetCreatureJointPos(obj, i), &pos->loc.vec);
+      mx_sub_vec(&e, &GetCreatureJointPos(obj, i), &eye);
+      const float ahead = mx_dot_vec(&e, &mat.vec[0]);
+      printf("[test]    %-14s %6.2f %6.2f %6.2f, in the view %.4f %.4f\n", g_pJointNames[i],
+             d.x * cosf(turn) + d.y * sinf(turn), d.y * cosf(turn) - d.x * sinf(turn), d.z,
+             -mx_dot_vec(&e, &mat.vec[1]) / ahead, -mx_dot_vec(&e, &mat.vec[2]) / ahead);
+   }
+}
+
 static void Turn(mxs_angvec *facing, float heading, float pitch)
 {
    facing->tx = 0;
-   facing->ty = (mxs_ang)(int)(pitch / DEGREES);
-   facing->tz = (mxs_ang)(int)(heading / DEGREES);
+   facing->ty = (mxs_ang)(int)(pitch / UNIT_DEGREES);
+   facing->tz = (mxs_ang)(int)(heading / UNIT_DEGREES);
 }
 
 static void PrintCell(tAIPathCellID id)
@@ -266,6 +321,29 @@ static void Path(const char *arguments)
          break;
    }
    path->Release();
+}
+
+static struct
+{
+   int step, left;
+   tSimTime next;
+   unsigned seed;
+   int hnd[4], at;               // the last four, 0 = none
+} g_noise;
+
+static void Noise(void)
+{
+   static const char *names[] = {"windlit1", "windlit2", "sg3a0wh1", "sg3a0wh2", "sg3a0wh3", "bird1", "bird2", "bird3"};
+   const tSimTime now = GetSimTime();
+   if (g_noise.left <= 0 || now < g_noise.next)
+      return;
+   g_noise.next = now + g_noise.step;
+   g_noise.left--;
+   g_noise.seed = g_noise.seed * 1103515245u + 12345u;
+   int *hnd = &g_noise.hnd[g_noise.at++ & 3];
+   if (*hnd)
+      SFX_Kill_Hnd(*hnd - 1);
+   *hnd = SFX_Play_Raw(1, NULL, names[(g_noise.seed >> 16) & 7]) + 1;
 }
 
 // FALSE: not a command of this file
@@ -335,6 +413,8 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
          PrintModel(obj ? obj : player);
       }
    }
+   else if (!strcmp(name, "joints"))
+      PrintJoints(atoi(arguments));
    else if (!strcmp(name, "near"))
    {
       float feet = 20.0f;
@@ -402,6 +482,11 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
       SafeRelease(msg);
       printf("[test] sent %s to %d\n", message, obj);
    }
+   else if (!strcmp(name, "noise"))
+   {
+      g_noise.next = 0;
+      sscanf(arguments, "%d %d", &g_noise.step, &g_noise.left);
+   }
    else
       return FALSE;
    return TRUE;
@@ -410,6 +495,7 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
 // Once per frame.
 EXTERN void Ps3TestFrame(void)
 {
+   Noise();
    if (g_walk.ai != OBJ_NULL && g_walk.goal[1] != OBJ_NULL)
    {
       AutoAppIPtr_(ObjectSystem, pObjSys);

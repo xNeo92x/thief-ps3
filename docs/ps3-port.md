@@ -53,7 +53,7 @@ is visible.
   10,000 on, because 0 means "long ago" in places). The console's own uptime does
   not fit into the engine's floats after some days.
 - **Memory.** Textures, lightmaps, buffers and geometry live in video memory.
-  Main memory is large enough to keep a mission's data loaded.
+  Main memory is large enough to keep a mission's data loaded, see below.
 
 ## Sound
 
@@ -78,6 +78,39 @@ Measured on the console: 6-9 us per block for one voice, 70 us for the reverb,
 Sounds are still read from the hard disk in the game thread when they start,
 which can cost a frame.
 
+## Main memory
+
+The program itself takes 22 MB, which leaves 191 MB. In the training mission
+132 MB of them stay free. The large pieces:
+
+| What | Size |
+| --- | --- |
+| RSX commands and the data of three frames | 16 MB (a frame needed up to 240 KB of its 4 MB) |
+| Samples of the sounds (`sound_out.cpp`) | 8 MB |
+| Level (`wrloop.cpp`) | 4 MB |
+| Names of the settings (`config.c`) | 3.3 MB |
+| Canvases and their copies | 3 x 1 MB |
+| Cache of the resources (`resman.cpp`) | at most 32 MB, 3-5 MB in the training mission |
+| Memory of the script modules (`osm32bridge.cpp`) | grows in steps of 256 KB |
+
+The first version ran out of memory after twelve minutes, although it played on.
+Three things came together, and the emulator showed none of them in short runs:
+
+- Every command of the controls left a copy of its text behind
+  (`cIBVariableManager::Cmd`), about 120 per second.
+- Every sound that started left its request and a reference to its data behind
+  (`cResARQFulfiller`): the table's key was the address of the value instead of
+  the value, so no request was ever found again.
+- The samples, 100-570 KB per sound, came from the heap. The small blocks above
+  settled in the gaps they left, the next sound did not fit any more, and the
+  heap grew by 3.5 MB per minute. Now they have memory of their own.
+
+`[frames]` in the log shows the size of the heap and how much of it is free in
+how many pieces. To find a leak, build with `PS3_BUILD=build-leaks` and give the
+command `!leaks` twice: the second list has the blocks that came since the first,
+with the functions that asked for them (`tools/ps3/leaks.py LOG`). `!noise 60 900`
+starts 900 sounds within a minute.
+
 ## Tools
 
 | Script | Purpose |
@@ -89,6 +122,7 @@ which can cost a frame.
 | `tools/ps3/addr2line.sh target address...` | names the functions of a crash report |
 | `tools/ps3/pctests/run.sh` | tests of the aim assist's arithmetic, on the PC |
 | `tools/ps3/soundcheck.py folder` | checks the recordings `ps3_hwtest` makes of the mixer |
+| `tools/ps3/leaks.py log` | names the functions in the lists of `!leaks` |
 
 `tools/ps3/env.sh` explains the settings (toolchain folder, console address).
 
@@ -113,14 +147,25 @@ The PPE needs about six times as long as the PC in the emulator, so the start of
 `MISS2.MIS` (2.9-3.5 ms there) will probably miss 60 fps (estimate, not measured).
 
 **Aim assist** (`src/dark/bowaim.h` the arithmetic, `bowaim.cpp` the engine's
-side; settings `bow_aim_assist` 0..2 and `bow_aim_speed`): with the bow raised
-the view is drawn to the middle of a target near it and stays there while the
-target moves or the player walks past. Pushing the stick away loosens the hold. A
-released arrow leaves in the direction that hits the middle, and in flight it is
-still turned by up to 6 degrees if the target does not go on as it did. On the
-console the arrows hit a standing target 0.00-0.04 ft and a fighting one
-0.03-0.16 ft from the middle of the body (its radius is 1.1 ft). Each shot leaves
-a line `[aim]` in the log.
+side; settings `bow_aim_assist` 0..2 and `bow_aim_speed`):
+
+- It knows living creatures only. Boards, dummies and torches get the arrow the
+  player shoots; at the archery range it lands in the lower third of the sight.
+- It aims with the bow's sight, the loop of wire, not with the middle of the
+  view. The loop is 4.9 degrees below it (81 lines at 1080p), at every zoom.
+- The sight goes to the middle of a creature's chest once: when the bow is raised
+  towards it, or when the player moves the sight there and lets go of the stick.
+- After that the view goes along with the creature, and where the player puts the
+  sight, it stays. Pushed away, it lets go 3 degrees beside the body.
+- Only the stick changes the sight's place on the creature. The blows of a sword
+  and quick steps did that too at first: they shake head and view for some frames,
+  and with each of them the sight ended up a little lower, after seven at the knees.
+- A released arrow hits at the height the sight shows, and in flight it is still
+  turned by up to 6 degrees if the creature does not go on as it did.
+
+Each shot leaves a line `[aim]` in the log. In the emulator the arrows hit the
+sparring partner 0.00-0.08 ft from the point meant, in one case 0.5 ft (23 ft
+away, the bow drawn by half, he turned).
 
 **Errors of the engine fixed on the way**
 
@@ -131,7 +176,9 @@ a line `[aim]` in the log.
 
 **Behaviour that looks like an error but is the engine's own:** a sword that hits
 the player jerks the head in the direction of the blade (`weapreac.cpp`). If the
-head bumps into the attacker while it does, the player is thrown several feet.
+head bumps into the attacker while it does, the player is thrown several feet. The
+warnings `ResolveCollisions: non-positive dt (nan)` at the start of a mission also
+appear on the PC, in the same number.
 
 **Found out on the way**
 
@@ -140,9 +187,8 @@ head bumps into the attacker while it does, the player is thrown several feet.
 - `lfs`, `lfd`, `stfs` and `stfd` end the thread at an address that is not a
   multiple of 4; integer accesses work everywhere. The emulator hides this.
   `PS3_BUILD=build-align tools/ps3/build.sh thief2` makes a build that prints
-  such places. `MISS1.MIS` is clean. For `MISS2.MIS` this is **open**: that build
-  ran out of memory before the level was shown. The RSX buffer in main memory
-  (`kHostSize`, 64 MB) only needs 52 MB.
+  such places. `MISS1.MIS` is clean, and so are the first 40 seconds of
+  `MISS2.MIS` (start, running, a fight with a guard, the menu after death).
 - Data files stay little-endian and are converted while loading
   (`h/diskorder.h`; `tools/ps3/disktables.py` makes the tables). The object
   database was compared with the PC version after loading.

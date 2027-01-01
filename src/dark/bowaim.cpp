@@ -1,6 +1,10 @@
-// Aim assist for the bow with a controller, engine side: finds what the arrow
-// on the bow is meant for, turns the view (headmove.c asks once per frame) and
-// the arrow at the shot (drkwbow.cpp). The arithmetic is in bowaim.h.
+// Aim assist for the bow with a controller, engine side: finds the creatures in
+// view, turns the view (headmove.c asks once per frame) and the arrow at the
+// shot (drkwbow.cpp). The arithmetic is in bowaim.h.
+//
+// Only creatures count, that is what has a skeleton and an AI and is not dead:
+// no practice boards, dummies, cameras or torches. Arrows at anything else fly
+// as the bow points.
 //
 // "bow_aim_assist" in the config sets how much it helps (0 = none, 1 =
 // default, 2 = most), "bow_aim_speed" how fast the stick turns the view while
@@ -14,13 +18,11 @@
 #include <appagg.h>
 #include <config.h>
 #include <matrix.h>
-#include <dynarray.h>
 
 #include <objtype.h>
 #include <iobjsys.h>
 #include <traitman.h>
 #include <traitbas.h>
-#include <objquery.h>
 #include <objpos.h>
 #include <osysbase.h>
 
@@ -36,7 +38,6 @@
 #include <phmods.h>
 #include <phmod.h>
 #include <phmodsph.h>
-#include <phmodobb.h>
 #include <physapi.h>
 #include <phprop.h>
 #include <phoprop.h>
@@ -46,8 +47,8 @@
 #include <aiapiiai.h>
 #include <aisgtcst.h>
 
-#include <litprop.h>
-#include <litprops.h>
+#include <creatext.h>
+#include <crjoint.h>
 #include <rendprop.h>
 
 #include <drkinvui.h>
@@ -60,27 +61,26 @@
 
 ///////////////////////////////////////////////////////////////////////////////
 
-enum                       // what an arrow is meant for
+enum                       // the creatures an arrow is meant for
 {
-   kAimAlive  = 1,         // creatures
-   kAimBoard  = 2,         // practice targets
-   kAimFlame  = 4,         // torches and the like
-   kAimFire   = 8,         // creatures of fire
-   kAimUndead = 16,
+   kAimAlive  = 1,         // all
+   kAimFire   = 2,         // those of fire
+   kAimUndead = 4,
 };
 
 #define AIM_BODIES    8    // looked at every frame
 #define AIM_LOOK_MS   100  // how often they are chosen anew
 #define AIM_SEE_MS    150  // how long a sight test holds
+#define AIM_LOST_MS   400  // out of sight for longer: lost
 #define AIM_CONE      0.90f   // cosine of the angle in which they are chosen
 #define AIM_FAR       130.0f  // feet
 
 struct sAimInfo            // to g_body of the same index
 {
-   float    last[3];       // its place in the last frame
+   float    last[3];       // its chest in the last frame
    BOOL     known;
-   BOOL     seen;
    tSimTime when;          // of the sight test, 0 = none yet
+   tSimTime seen;          // when it was in sight, 0 = not yet
 };
 
 static sAimBody  g_body[AIM_BODIES];
@@ -88,9 +88,8 @@ static sAimInfo  g_info[AIM_BODIES];
 static int       g_bodies = 0;
 static tSimTime  g_chosen = 0;         // when
 
-static cDynArray<ObjID> g_still;       // boards or flames of the level
-static ObjID     g_kindOf = OBJ_NULL;  // arrow archetype g_kind and g_still are for
-static tSimTime  g_kindAt = 0;         // when they were looked up
+static ObjID     g_kindOf = OBJ_NULL;  // arrow archetype g_kind is for
+static tSimTime  g_kindAt = 0;         // when it was looked up
 static int       g_kind = 0;
 static float     g_speed = 60.0f;      // of that arrow at full power
 static float     g_gravity = 21.0f;
@@ -134,25 +133,6 @@ static BOOL IsA(ObjID obj, const char *name)
    return obj == arch || pTraitMan->ObjHasDonor(obj, arch);
 }
 
-// all objects of the level that descend from the archetype
-static void AddStill(const char *name)
-{
-   const ObjID arch = Named(name);
-   if (arch == OBJ_NULL)
-      return;
-   AutoAppIPtr_(TraitManager, pTraitMan);
-   IObjectQuery *query = pTraitMan->Query(arch, kTraitQueryAllDescendents);
-   if (!query)
-      return;
-   for (; !query->Done(); query->Next())
-   {
-      const ObjID obj = query->Object();
-      if (OBJ_IS_CONCRETE(obj) && g_still.Size() < 256)
-         g_still.Append(obj);
-   }
-   SafeRelease(query);
-}
-
 // The gravity on the arrow once it flies. On the bow it has no physics yet, and
 // this property is not inherited: the launch copies it from the archetype that
 // holds it (some way up, "Projectile" for most arrows).
@@ -181,25 +161,11 @@ static void ReadArrow(ObjID arrow)
       g_speed = mx_mag_vec(vel);
    g_gravity = ArrowGravity(arrow);
 
-   g_still.SetSize(0);
    g_kind = kAimAlive;
    if (IsA(arrow, "water"))
-      g_kind = kAimFlame | kAimFire | (IsA(arrow, "HolyH2OArrow") ? kAimUndead : 0);
+      g_kind = kAimFire | (IsA(arrow, "HolyH2OArrow") ? kAimUndead : 0);
    else if (IsA(arrow, "noise") || IsA(arrow, "EarthArrow") || IsA(arrow, "RopeArrow"))
       g_kind = 0;
-   else if (!IsA(arrow, "GasArrow"))
-      g_kind = kAimAlive | kAimBoard;
-
-   if (g_kind & kAimBoard)
-      AddStill("Target");
-   if (g_kind & kAimFlame)
-   {
-      AddStill("torch");
-      AddStill("Brazier");
-      AddStill("Censer");
-      AddStill("bunsun");
-      AddStill("Flame");
-   }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -225,6 +191,7 @@ static void ReadView(sAimView *w)
    Copy(w->l, &mat.vec[1]);
    Copy(w->u, &mat.vec[2]);
    w->zoom = cam->zoom;
+   AimSight(w);
 }
 
 // The arrow as it would leave now.
@@ -255,69 +222,89 @@ static void ReadShot(const sAimView *w, float power, sAimArrow *q)
    q->step = g_step;
 }
 
-// Puts the middle line and the radius of an object into b.
-static BOOL ReadBody(ObjID obj, sAimBody *b)
+static BOOL Joint(ObjID obj, int joint, float *place)
 {
-   cPhysModel *model = g_PhysModels.Get(obj);
-
-   b->id = obj;
-   if (model && (model->GetType(0) == kPMT_Sphere || model->GetType(0) == kPMT_SphereHat))
-   {
-      const cPhysSphereModel *ball = (const cPhysSphereModel *)model;
-      Copy(b->a, &model->GetLocationVec(0));
-      Copy(b->b, &model->GetLocationVec(0));
-      b->r = ball->GetRadius(0);
-      if (model->NumSubModels() > 1 && model->GetType(1) == kPMT_Sphere && ball->GetRadius(1) > 0.1f)
-      {
-         Copy(b->b, &model->GetLocationVec(1));
-         b->r = 0.5f * (b->r + ball->GetRadius(1));
-      }
-      b->r = AimClamp(b->r, 0.4f, 2.5f);
-      return TRUE;
-   }
-
-   const ObjPos *pos = ObjPosGet(obj);
-   if (!pos)
+   if (GetCreatureJointID(obj, joint) < 0)
       return FALSE;
-   Copy(b->a, &pos->loc.vec);
-   b->r = 0.6f;
-   float up = 0.0f;
-   if (model && model->GetType(0) == kPMT_OBB)
-   {
-      const cPhysOBBModel *box = (const cPhysOBBModel *)model;
-      const mxs_vector size = box->GetEdgeLengths();
-      const float x = size.x, y = size.y, z = size.z;
-      // half of the middle one of the three lengths
-      float mid = x > y ? (y > z ? y : (x > z ? z : x)) : (x > z ? x : (y > z ? z : y));
-      // The sub-models of a box are its six faces; its middle is the place of
-      // the model itself.
-      mxs_matrix mat;
-      mxs_vector off;
-      mx_ang2mat(&mat, &model->GetRotation());
-      mx_mat_mul_vec(&off, &mat, &box->GetOffset());
-      mx_addeq_vec(&off, &model->GetLocationVec());
-      Copy(b->a, &off);
-      b->r = AimClamp(0.5f * mid, 0.4f, 2.0f);
-      if (z > x && z > y)
-         up = 0.5f * z - b->r;
-      if (up < 0.0f)
-         up = 0.0f;
-   }
-   for (int i = 0; i < 3; i++)
-      b->b[i] = b->a[i];
-   b->a[2] -= up;
-   b->b[2] += up;
+   Copy(place, &GetCreatureJointPos(obj, joint));
    return TRUE;
 }
 
-static BOOL Burns(ObjID obj)
+// Where the creature is now: what one sees of it, what an arrow can hit and the
+// middle of its chest.
+static BOOL ReadBody(ObjID obj, sAimBody *b)
 {
-   sAnimLightProp *light;
-   if (!ObjAnimLightGet(obj, &light))
-      return TRUE;
-   const sAnimLight *a = &light->animation;
-   return !a->inactive && a->mode != ANIM_LIGHT_MODE_MINIMUM &&
-          a->mode != ANIM_LIGHT_MODE_EXTINGUISH && a->mode != ANIM_LIGHT_MODE_SMOOTH_DIM;
+   const ObjPos *pos = ObjPosGet(obj);
+   if (!pos || !CreatureExists(obj))
+      return FALSE;
+   b->id = obj;
+
+   // An arrow hits the spheres of its physics: for most kinds one around the
+   // hips and one around the chest, else a single one.
+   cPhysModel *model = g_PhysModels.Get(obj);
+   float low[3], high[3], n[3], r0 = 0.8f, r1;
+   Copy(low, &pos->loc.vec);
+   Copy(high, &pos->loc.vec);
+   BOOL two = FALSE;
+   if (model && (model->GetType(0) == kPMT_Sphere || model->GetType(0) == kPMT_SphereHat))
+   {
+      const cPhysSphereModel *ball = (const cPhysSphereModel *)model;
+      Copy(low, &model->GetLocationVec(0));
+      Copy(high, &model->GetLocationVec(0));
+      r0 = r1 = ball->GetRadius(0);
+      if (model->NumSubModels() > 1 && model->GetType(1) == kPMT_Sphere && ball->GetRadius(1) > 0.1f)
+      {
+         Copy(high, &model->GetLocationVec(1));
+         r1 = ball->GetRadius(1);
+         two = TRUE;
+      }
+   }
+   else
+      r1 = r0;
+   for (int i = 0; i < 3; i++)
+      n[i] = high[i] - low[i];
+   if (AimUnit(n) < 0.1f)
+   {
+      n[0] = n[1] = 0.0f;
+      n[2] = 1.0f;
+   }
+   // some way into the spheres; a single one is often larger than the creature
+   const float reach = two ? 0.6f : 0.3f;
+   for (int i = 0; i < 3; i++)
+   {
+      b->lo[i] = low[i] - n[i] * r0 * reach;
+      b->hi[i] = high[i] + n[i] * r1 * reach;
+   }
+
+   // what one sees: from the feet, if it has any, to the upper sphere
+   b->r = AimClamp(0.5f * (r0 + r1), 0.4f, 2.5f);
+   float left[3], right[3];
+   for (int i = 0; i < 3; i++)
+   {
+      b->a[i] = low[i];
+      b->b[i] = high[i];
+   }
+   if (two && Joint(obj, kCJ_LAnkle, left) && Joint(obj, kCJ_RAnkle, right))
+   {
+      const float feet = 0.5f * (left[2] + right[2]) - 0.3f + b->r;
+      if (feet < low[2] && feet > low[2] - 10.0f)
+      {
+         for (int i = 0; i < 2; i++)
+            b->a[i] = 0.5f * (left[i] + right[i]);
+         b->a[2] = feet;
+      }
+   }
+
+   // the middle of the chest: half way from the neck to the belly
+   if (!two || !Joint(obj, kCJ_Neck, left) || !Joint(obj, kCJ_Abdomen, right))
+      for (int i = 0; i < 3; i++)
+      {
+         left[i] = low[i];
+         right[i] = high[i];
+      }
+   for (int i = 0; i < 3; i++)
+      b->chest[i] = 0.5f * (left[i] + right[i]);
+   return TRUE;
 }
 
 struct sPicked
@@ -326,11 +313,11 @@ struct sPicked
    float worth;            // smaller = nearer to the middle of the view
 };
 
-// Is it before the camera, in reach and something for this arrow? Keeps the
-// best AIM_BODIES, the best first.
-static void Offer(const sAimView *w, ObjID obj, sPicked *list, int *n, BOOL creature)
+// Is it a creature before the camera, in reach and right for this arrow? Keeps
+// the best AIM_BODIES, the best first.
+static void Offer(const sAimView *w, ObjID obj, sPicked *list, int *n)
 {
-   if (!ObjHasRefs(obj))
+   if (!ObjHasRefs(obj) || !CreatureExists(obj))
       return;
    const ObjPos *pos = ObjPosGet(obj);
    if (!pos)
@@ -352,14 +339,9 @@ static void Offer(const sAimView *w, ObjID obj, sPicked *list, int *n, BOOL crea
       return;
 
    // these cost more, so they come last
-   if (creature)
-   {
-      if (!(g_kind & kAimAlive) &&
-          !((g_kind & kAimFire) && (IsA(obj, "FireElement") || IsA(obj, "FireShadow"))) &&
-          !((g_kind & kAimUndead) && (IsA(obj, "Undead") || IsA(obj, "ZombieTypes"))))
-         return;
-   }
-   else if ((g_kind & kAimFlame) && !Burns(obj))
+   if (!(g_kind & kAimAlive) &&
+       !((g_kind & kAimFire) && (IsA(obj, "FireElement") || IsA(obj, "FireShadow"))) &&
+       !((g_kind & kAimUndead) && (IsA(obj, "Undead") || IsA(obj, "ZombieTypes"))))
       return;
 
    if (*n < AIM_BODIES)
@@ -376,21 +358,16 @@ static void Choose(const sAimView *w)
    sPicked list[AIM_BODIES];
    int n = 0;
 
-   if (g_kind & (kAimAlive | kAimFire | kAimUndead))
+   AutoAppIPtr_(AIManager, pAIMan);
+   tAIIter iter;
+   for (IAI *ai = pAIMan->GetFirst(&iter); ai; ai = pAIMan->GetNext(&iter))
    {
-      AutoAppIPtr_(AIManager, pAIMan);
-      tAIIter iter;
-      for (IAI *ai = pAIMan->GetFirst(&iter); ai; ai = pAIMan->GetNext(&iter))
-      {
-         const cAIState *state = ((cAI *)ai)->GetState();
-         if (state && !state->IsDead())
-            Offer(w, state->GetID(), list, &n, TRUE);
-         ai->Release();
-      }
-      pAIMan->GetDone(&iter);
+      const cAIState *state = ((cAI *)ai)->GetState();
+      if (state && !state->IsDead())
+         Offer(w, state->GetID(), list, &n);
+      ai->Release();
    }
-   for (int i = 0; i < g_still.Size(); i++)
-      Offer(w, g_still[i], list, &n, FALSE);
+   pAIMan->GetDone(&iter);
 
    // keep what is known about those that stay
    sAimBody body[AIM_BODIES];
@@ -403,11 +380,10 @@ static void Choose(const sAimView *w)
       for (int j = 0; j < 3; j++)
       {
          body[m].v[j] = 0.0f;
-         body[m].c[j] = 0.5f * (body[m].a[j] + body[m].b[j]);
+         body[m].c[j] = body[m].chest[j];
       }
       info[m].known = FALSE;
-      info[m].seen = FALSE;
-      info[m].when = 0;
+      info[m].when = info[m].seen = 0;
       for (int k = 0; k < g_bodies; k++)
          if (g_body[k].id == body[m].id)
          {
@@ -449,28 +425,38 @@ static void Track(void)
    g_bodies = m;
 }
 
+// Does nothing of the level stand before this place?
+static BOOL InSight(const float *eye, const float *place, float r)
+{
+   float d[3];
+   mxs_vector start, end;
+   Location from, to;
+
+   for (int i = 0; i < 3; i++)
+      d[i] = place[i] - eye[i];
+   const float part = AimClamp(1.0f - (r + 0.3f) / sqrtf(AimDot(d, d)), 0.1f, 1.0f);
+   mx_mk_vec(&start, eye[0], eye[1], eye[2]);
+   mx_mk_vec(&end, eye[0] + d[0] * part, eye[1] + d[1] * part, eye[2] + d[2] * part);
+   MakeLocationFromVector(&from, &start);
+   MakeLocationFromVector(&to, &end);
+   return CellFromLoc(&from) != CELL_INVALID && AISightCast(&from, &to);
+}
+
+// Is its chest or its head in sight, or was it a moment ago?
 static int See(int index, const sAimFit *fit, void *data)
 {
-   sAimInfo *o = &g_info[index];
-   const tSimTime now = GetSimTime();
-
-   if (o->when && now - o->when < AIM_SEE_MS)
-      return o->seen;
-
    const sAimView *w = (const sAimView *)data;
-   mxs_vector eye, end;
-   Location from, to;
-   // Up to its surface: a torch sits on a wall, its middle can be behind it.
-   const float part = AimClamp(1.0f - (g_body[index].r + 0.3f) / fit->dist, 0.1f, 1.0f);
-   mx_mk_vec(&eye, w->eye[0], w->eye[1], w->eye[2]);
-   mx_mk_vec(&end, w->eye[0] + (fit->p[0] - w->eye[0]) * part,
-             w->eye[1] + (fit->p[1] - w->eye[1]) * part,
-             w->eye[2] + (fit->p[2] - w->eye[2]) * part);
-   MakeLocationFromVector(&from, &eye);
-   MakeLocationFromVector(&to, &end);
-   o->seen = CellFromLoc(&from) != CELL_INVALID && AISightCast(&from, &to);
-   o->when = now ? now : 1;
-   return o->seen;
+   const sAimBody *b = &g_body[index];
+   sAimInfo *o = &g_info[index];
+   const tSimTime now = GetSimTime() ? GetSimTime() : 1;
+
+   if (!o->when || now - o->when >= AIM_SEE_MS)
+   {
+      if (InSight(w->eye, b->chest, b->r) || InSight(w->eye, b->hi, 0.3f))
+         o->seen = now;
+      o->when = now;
+   }
+   return o->seen && now - o->seen < AIM_LOST_MS;
 }
 
 // Does the arc reach the body without touching a wall?
@@ -512,7 +498,7 @@ static struct
 {
    ObjID    arrow;         // OBJ_NULL = none
    ObjID    body;
-   float    k;             // the point of its middle line that is meant
+   float    k;             // the point of its middle that is meant, from lo to hi
    float    left;          // the turn the arrow may still take
    float    gravity;
    tSimTime until;
@@ -568,7 +554,7 @@ static void GuideFlight(void)
    {
       q.w[i] = 0.0f;
       dir[i] /= q.speed;
-      p[i] = g_guide.now.a[i] + (g_guide.now.b[i] - g_guide.now.a[i]) * g_guide.k;
+      p[i] = g_guide.now.lo[i] + (g_guide.now.hi[i] - g_guide.now.lo[i]) * g_guide.k;
    }
    AimGuide(&q, p, g_guide.now.v, &g_tune, g_step, dir, &g_guide.left);
    mx_mk_vec(&vel, dir[0] * q.speed, dir[1] * q.speed, dir[2] * q.speed);
@@ -578,7 +564,7 @@ static void GuideFlight(void)
 ///////////////////////////////////////////////////////////////////////////////
 //
 // Flight check of builds with messages: follows a released arrow and logs where
-// its way passes the body it was meant for, seen from the archer.
+// its way passes the point it was meant for, seen from the archer.
 //
 
 #ifdef WARN_ON
@@ -591,10 +577,11 @@ static struct
    tSimTime  from;
    float     last[3];
    BOOL      known;        // the values below were set
-   float     right, up;    // where its way passes the body's middle
+   float     k;            // the point: where between lo and hi of the body
+   float     right, up;    // where its way passes this point
+   float     chest;        // how far the point is above the middle of the chest
    float     left;         // the way that was left then, along the flight
    float     at;           // seconds after the shot
-   float     r, half;      // the body: radius and half the length of its line
 } g_flight;
 
 static void WatchStart(ObjID arrow, ObjID body, const sAimArrow *q, const sAimFit *fit)
@@ -604,6 +591,7 @@ static void WatchStart(ObjID arrow, ObjID body, const sAimArrow *q, const sAimFi
    for (int i = 0; i < 3; i++)
       g_flight.last[i] = q->s[i];
    g_flight.t = fit->t;
+   g_flight.k = fit->k;
    g_flight.from = GetSimTime();
    g_flight.known = FALSE;
 }
@@ -633,12 +621,11 @@ static void WatchFlight(void)
          done = t > 0.1f;        // it sticks in something
       else if (ReadBody(g_flight.body, &b))
       {
-         float half = 0.0f, left = 0.0f;
+         float left = 0.0f;
          for (int i = 0; i < 3; i++)
          {
             n[i] /= way;
-            c[i] = 0.5f * (b.a[i] + b.b[i]) - x[i];
-            half += 0.25f * (b.b[i] - b.a[i]) * (b.b[i] - b.a[i]);
+            c[i] = b.lo[i] + (b.hi[i] - b.lo[i]) * g_flight.k - x[i];
             left += c[i] * n[i];
             g_flight.last[i] = x[i];
          }
@@ -651,8 +638,7 @@ static void WatchFlight(void)
             g_flight.up = n[2] * left - c[2];
             g_flight.left = left;
             g_flight.at = t;
-            g_flight.r = b.r;
-            g_flight.half = sqrtf(half);
+            g_flight.chest = c[2] + x[2] - b.chest[2];
             g_flight.known = TRUE;
          }
       }
@@ -660,16 +646,51 @@ static void WatchFlight(void)
    if (done)
    {
       if (g_flight.known)
-         printf("[aim] hit at %d: %.2f ft right, %.2f ft up of its middle (radius %.2f, half length "
-                "%.2f), last seen %.1f ft before it at %.2f s (%.2f s expected)\n",
-                g_flight.body, g_flight.right, g_flight.up, g_flight.r, g_flight.half, g_flight.left,
-                g_flight.at, g_flight.t);
+         printf("[aim] hit at %d: %.2f ft right, %.2f ft up of the point meant, which is %.2f ft up of "
+                "its chest; last seen %.1f ft before it at %.2f s (%.2f s expected)\n",
+                g_flight.body, g_flight.right, g_flight.up, g_flight.chest, g_flight.left, g_flight.at,
+                g_flight.t);
       g_flight.arrow = OBJ_NULL;
    }
 }
 #endif
 
 ///////////////////////////////////////////////////////////////////////////////
+
+struct sAimPlaceOf         // of the sight, seen from a creature's chest
+{
+   float left, up;         // degrees
+   float dist;             // feet to the chest
+};
+
+static void PlaceOf(const sAimView *w, const sAimBody *b, sAimPlaceOf *at)
+{
+   float d[3];
+   for (int i = 0; i < 3; i++)
+      d[i] = b->chest[i] - w->eye[i];
+   at->dist = AimUnit(d);
+   AimWay(d, w->s, &at->left, &at->up);
+   at->left /= AIM_DEG;
+   at->up /= AIM_DEG;
+}
+
+#ifdef DARK_TEST_COMMANDS
+// For ps3_test.cpp: how many degrees the sight is from the creature's chest.
+EXTERN BOOL BowAimPlace(ObjID obj, float *left, float *up, float *dist)
+{
+   sAimView w;
+   sAimBody b;
+   sAimPlaceOf at;
+   if (!ReadBody(obj, &b))
+      return FALSE;
+   ReadView(&w);
+   PlaceOf(&w, &b, &at);
+   *left = at.left;
+   *up = at.up;
+   *dist = at.dist;
+   return TRUE;
+}
+#endif
 
 // Called every frame with the stick's rates (turns per second; right and down
 // are positive). TRUE: the view is to turn by yaw (left) and pitch (up), in
@@ -728,8 +749,7 @@ EXTERN BOOL BowAimLook(int ms, float turn, float look, float *yaw, float *pitch)
          {
             sAimArrow q;
             ReadShot(&w, 1.0f, &q);
-            best = AimPick(&g_state, &w, g_body, g_bodies, &q, &g_tune, AIM_NEAR_OUT,
-                           See, &w, &fit);
+            best = AimWatch(&g_state, &w, g_body, g_bodies, &q, &g_tune, See, &w, &fit);
          }
       }
       else
@@ -749,13 +769,23 @@ EXTERN BOOL BowAimLook(int ms, float turn, float look, float *yaw, float *pitch)
 
 #ifdef WARN_ON
    const int before = g_state.id;
+   static tSimTime since;
+   sAimPlaceOf at;
+   if (best >= 0)
+      PlaceOf(&w, &g_body[best], &at);
 #endif
    AimTurn(&g_state, &w, best >= 0 ? &g_body[best] : NULL, best >= 0 ? &fit : NULL,
            aiming, dt, turn, look, GamepadLookFullRate(), &g_tune, yaw, pitch);
 #ifdef WARN_ON
-   if (g_state.id != before && g_state.id)
-      printf("[aim] the view goes to %d: %.0f ft away, %.1f deg off its edge\n", g_state.id, fit.dist,
-             fit.e / AIM_DEG);
+   if (g_state.id != before)
+   {
+      if (before)
+         printf("[aim] %d is let go after %.1f s\n", before, (GetSimTime() - since) * 0.001f);
+      if (g_state.id)
+         printf("[aim] goes along with %d: %.0f ft away, the sight is %.1f deg left, %.1f deg up of its "
+                "chest\n", g_state.id, at.dist, at.left, at.up);
+      since = GetSimTime();
+   }
 #endif
    g_step = dt;
    return TRUE;
@@ -782,7 +812,7 @@ EXTERN void BowAimRelease(ObjID arrow, float power)
 
    ReadView(&w);
    ReadShot(&w, power, &q);
-   const int i = AimPick(&g_state, &w, g_body, g_bodies, &q, &g_tune, AIM_SHOT_OUT,
+   const int i = AimPick(g_state.id, 0, &w, g_body, g_bodies, &q, &g_tune, AIM_SHOT_OUT, FALSE,
                          See, &w, &fit);
    if (i < 0)
    {
