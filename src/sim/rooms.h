@@ -43,6 +43,10 @@ EXTERN void SendRoomMessages(ObjID exit_room, ObjID enter_room, ObjID moving_obj
 
 EXTERN BOOL g_RoomsOK;
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_rooms.h>
+#endif
+
 /////////////////
 
 class cRooms
@@ -155,6 +159,9 @@ inline cRoom *cRooms::GetRoom(int roomNum) const
 
 inline void cRooms::AddRoom(cRoom *newRoom)
 {
+#ifdef DARK_PLATFORM_PS3
+   Ps3RoomsForget();
+#endif
    newRoom->SetRoomID((short)m_RoomList.Size());
    m_RoomTable.Insert(newRoom->GetObjID(), newRoom);
    m_RoomList.Append(newRoom);

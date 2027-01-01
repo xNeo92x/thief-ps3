@@ -665,18 +665,30 @@ void _sfx_basic_setup(int which, _sfx *newfx, int type, sfx_parm *parm, const ch
 
 static void _sfx_cleanup_fx(_sfx *fx, BOOL make_callback)
 {
+   ZoneScopedN("Sound: clean up");
    snd_mprintf(("Cleanup %d: type %d IRes %x (%d) snd %x name %s%s (%d %x %d)\n",
                 _sfx_get_hnd_from_ptr(fx),fx->type,fx->pRes,GetRefCount(fx->pRes),fx->pSnd,fx->name,(fx->flags&SFXFLG_ASYNCHWAIT)?" InAsychQueue":"",
                 make_callback&&fx->parm.end_callback,fx->ID,fx->parm.user_data));
 
    if (fx->pRes!=NULL)
    {
+#ifdef DARK_PLATFORM_PS3
+      // A sound that is still being read has no lock, and nobody has to wait for it.
+      if (fx->flags&SFXFLG_ASYNCHWAIT)
+      {
+         if (!(fx->flags & SFXFLG_STREAM))
+            fx->pRes->AsyncKill();
+         fx->flags &= ~SFXFLG_ASYNCHWAIT;
+      }
+      else
+#else
       if (fx->flags&SFXFLG_ASYNCHWAIT)
       {
          void * pSound;
          fx->pRes->GetAsyncResult(&pSound);
          snd_mprintf(("Cleanup %d: %s was in async queue\n",_sfx_get_hnd_from_ptr(fx),fx->name));
       }
+#endif
 
       // Unlock only if non-stream (since streams never get locked).
       if ( ! (fx->flags & SFXFLG_STREAM) )
@@ -781,6 +793,7 @@ static bool _sfx_start_play(_sfx *fx, BOOL after_delay)
 
    if (fx->pRes==NULL)
    {
+      ZoneScopedN("Sound: find");
       fx->pRes = pResMan->Bind(tmpname, RESTYPE_SOUND, pSoundPath);
       snd_mprintf(("Binding %d: %s (%d)\n",_sfx_get_hnd_from_ptr(fx),tmpname,GetRefCount(fx->pRes)));
    }
@@ -788,7 +801,18 @@ static bool _sfx_start_play(_sfx *fx, BOOL after_delay)
    if (fx->pRes)
    {
       if (fx->flags & SFXFLG_STREAM)
+      {
+#ifdef DARK_PLATFORM_PS3
+         // Its beginning has to be in memory, see _sfx_data_there.
+         if (g_allowAsynch && base_index==SFX_GAME_BASE_INDEX && !ResStreamReady(fx->pRes))
+         {
+            fx->flags|=SFXFLG_ASYNCHWAIT;
+            return TRUE;
+         }
+         fx->flags&=~SFXFLG_ASYNCHWAIT;
+#endif
          bHaveDataSource = true;
+      }
       else
       {
          // @SHIP: if we get pumpevents going in metagame, remove the base_index == below
@@ -808,6 +832,7 @@ static bool _sfx_start_play(_sfx *fx, BOOL after_delay)
          {
             if (fx->pRes->IsAsyncFulfilled())  // can check this outside, too
             {
+               ZoneScopedN("Sound: get");
                fx->pRes->GetAsyncResult(&pSound);
                snd_mprintf(("AsynchFulfill %d: %s (%d)\n",_sfx_get_hnd_from_ptr(fx),tmpname,GetRefCount(fx->pRes)));
                fx->flags&=~SFXFLG_ASYNCHWAIT;
@@ -845,6 +870,7 @@ static bool _sfx_start_play(_sfx *fx, BOOL after_delay)
       if (forceFailCount == -1 || SFX_Channel_Count() < forceFailCount )
 #endif
       {
+      ZoneScopedN("Sound: create");
       // Do we want callbacks for looping?
       if (fx->parm.flag & SFXFLG_LOOP)
       {
@@ -999,6 +1025,15 @@ const sfx_parm *SFX_Parm(int hnd)
 static mxs_vector head_pos;
 static mxs_angvec head_ang;
 
+static BOOL _sfx_data_there(_sfx *fx)
+{
+#ifdef DARK_PLATFORM_PS3
+   if (fx->flags&SFXFLG_STREAM)
+      return ResStreamReady(fx->pRes);
+#endif
+   return fx->pRes->IsAsyncFulfilled();
+}
+
 static BOOL _sfx_check_delay(_sfx *fx, BOOL *init, ulong cur_time)
 {
    if (fx->flags&SFXFLG_DELAY)
@@ -1013,7 +1048,7 @@ static BOOL _sfx_check_delay(_sfx *fx, BOOL *init, ulong cur_time)
          return FALSE;
    if (g_allowAsynch)
       if (fx->flags&SFXFLG_ASYNCHWAIT)
-         if (fx->pRes->IsAsyncFulfilled())
+         if (_sfx_data_there(fx))
          {
             if (!_sfx_start_play(fx,TRUE))
                return FALSE;

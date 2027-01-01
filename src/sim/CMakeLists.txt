@@ -49,6 +49,10 @@ set(dark_sim_sources
   wrloop.cpp
 )
 
+if(PS3)
+  list(APPEND dark_sim_sources ${PS3_ENGINE_DIR}/ps3_rooms.cpp)
+endif()
+
 target_sources(dark_game_core PRIVATE ${dark_sim_sources})
 if(TARGET dark_dromed_core)
   target_sources(dark_dromed_core PRIVATE ${dark_sim_sources})

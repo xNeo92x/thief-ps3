@@ -66,6 +66,7 @@ public:
    STDMETHOD_(void, OnFastObj)(ObjID firer, ObjID projectile, const mxs_vector & velocity);
    
    STDMETHOD (Update)();
+   void UpdateOthers();
    STDMETHOD (Update)(ObjID objId, unsigned flags = 0);
    STDMETHOD (ClearSense)(ObjID objId);
    STDMETHOD_(const sAIAwareness *, GetHighAwareness)(unsigned flags, unsigned maxLastContact = INT_MAX);
@@ -191,7 +192,13 @@ private:
    
    ////////////////////////////////////
    
-   static BOOL               gm_FrameBudget;
+   // What is left of this frame's budget: creatures that update their senses,
+   // and how often one of them may look at another
+   static int                gm_FrameBudget;
+   static int                gm_OthersBudget;
+
+   // The next creature to look at, -1: has looked at all
+   int                       m_NextOther;
 };
 
 ///////////////////////////////////////////////////////////////////////////////

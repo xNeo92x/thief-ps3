@@ -1,11 +1,13 @@
 // Puts the functions of ps3_files.h into the C library's table of system
 // calls. A C file of its own: newlib's table does not compile as C++.
 #include "ps3_files.h"
+#include "ps3_ahead.h"
 
 #include <ps3_base.h>
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/reent.h>
 #include <sys/stat.h>
@@ -16,6 +18,15 @@
 #define STREAM_BUFFER 32768
 
 static struct __syscalls_t s_old;
+
+// Archives are read through ps3_ahead.h. They are open in the system, too, but
+// it is never asked for their data.
+#define DESCRIPTORS 256
+static struct
+{
+   int file; // number of the archive + 1
+   long long position;
+} s_archive[DESCRIPTORS];
 
 static int Fail(struct _reent *r, int error)
 {
@@ -32,12 +43,59 @@ static int OpenHook(struct _reent *r, const char *file, int flags, int mode)
    const int fd = s_old.open_r(r, path, flags, mode);
    if (fd >= 0 && state == kPs3FileMissing)
       Ps3FilesAdded(path, 0);
+   if (fd >= 0 && fd < DESCRIPTORS)
+   {
+      s_archive[fd].file = (flags & O_ACCMODE) == O_RDONLY ? Ps3AheadFile(path) + 1 : 0;
+      s_archive[fd].position = 0;
+   }
    return fd;
+}
+
+static int CloseHook(struct _reent *r, int fd)
+{
+   if (fd >= 0 && fd < DESCRIPTORS)
+      s_archive[fd].file = 0;
+   return s_old.close_r(r, fd);
+}
+
+static long long Seek(struct _reent *r, int fd, long long position, int whence)
+{
+   const int file = s_archive[fd].file - 1;
+   if (whence == SEEK_CUR)
+      position += s_archive[fd].position;
+   else if (whence == SEEK_END)
+      position += (long long)Ps3AheadSize(file);
+   if (position < 0)
+      return Fail(r, EINVAL);
+   s_archive[fd].position = position;
+   return position;
+}
+
+static _off_t SeekHook(struct _reent *r, int fd, _off_t position, int whence)
+{
+   if (fd >= 0 && fd < DESCRIPTORS && s_archive[fd].file)
+      return (_off_t)Seek(r, fd, position, whence);
+   return s_old.lseek_r(r, fd, position, whence);
+}
+
+static _off64_t Seek64Hook(struct _reent *r, int fd, _off64_t position, int whence)
+{
+   if (fd >= 0 && fd < DESCRIPTORS && s_archive[fd].file)
+      return Seek(r, fd, position, whence);
+   return s_old.lseek64_r(r, fd, position, whence);
 }
 
 static _ssize_t ReadHook(struct _reent *r, int fd, void *data, size_t length)
 {
    Ps3WatchAlive(); // loading a level takes longer than any picture
+   if (fd >= 0 && fd < DESCRIPTORS && s_archive[fd].file)
+   {
+      const long bytes = Ps3AheadRead(s_archive[fd].file - 1, s_archive[fd].position, data, length);
+      if (bytes < 0)
+         return Fail(r, EIO);
+      s_archive[fd].position += bytes;
+      return bytes;
+   }
    return s_old.read_r(r, fd, data, length);
 }
 
@@ -148,7 +206,10 @@ void Ps3FilesHook(void)
 {
    s_old = __syscalls;
    __syscalls.open_r = OpenHook;
+   __syscalls.close_r = CloseHook;
    __syscalls.read_r = ReadHook;
+   __syscalls.lseek_r = SeekHook;
+   __syscalls.lseek64_r = Seek64Hook;
    __syscalls.stat_r = StatHook;
    __syscalls.stat64_r = StatHook;
    __syscalls.fstat_r = FstatHook;

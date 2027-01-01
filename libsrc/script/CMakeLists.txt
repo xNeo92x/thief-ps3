@@ -3,6 +3,7 @@ add_library(dark_script STATIC
   nullsrv.cpp
   osm_emu/osm32abi.cpp
   osm_emu/osm32bridge.cpp
+  osm_emu/osm32core.cpp
   osm_emu/osm32cpu.cpp
   osm_emu/osm32env.cpp
   osm_emu/osm32img.cpp
@@ -17,6 +18,12 @@ add_library(dark_script STATIC
   smodinfo.cpp
 )
 dark_configure_library(dark_script)
+
+# Every operation of the core ends with a jump of its own.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  set_source_files_properties(osm_emu/osm32core.cpp PROPERTIES
+    COMPILE_OPTIONS "-fno-gcse;-fno-crossjumping")
+endif()
 
 if(DARK_ENABLE_SQUIRREL)
   target_compile_definitions(dark_script PRIVATE DARK_ENABLE_SQUIRREL=1)

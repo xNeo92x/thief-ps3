@@ -147,6 +147,8 @@ cScriptMan::cScriptMan(IUnknown * pOuter, tScrTimeFunc pfnTime,
      m_pfnPrint(pfnPrint),
      m_iTraceLineMask(1),
      m_fSendBeginMessages(FALSE),
+     m_fAllBegun(FALSE),
+     m_nDispatching(0),
      m_fInPump(FALSE),
      m_NextTimerID(1),
      m_pScriptNet(NULL)
@@ -296,14 +298,10 @@ STDMETHODIMP cScriptMan::AddModule(const char * pszModule)
    LoadClasses();
 
    // Reconnect scripts
+   m_fAllBegun = FALSE;
    m_ActiveObjs.ConnectAll();
    if (m_fSendBeginMessages)
-   {
-      if (m_fFilterBeginMessages)
-         m_ActiveObjs.DispatchBeginScriptsFiltered(&m_NeedBeginMessage);
-      else
-         m_ActiveObjs.DispatchBeginScriptsAll();
-   }
+      DispatchBeginScripts();
    ExecuteDeferredActions();
 
    return result;
@@ -323,6 +321,7 @@ STDMETHODIMP cScriptMan::RemoveModule(const char * pszModule)
    sScrModuleInfo moduleInfo;
    if (m_Modules.Remove(fsModule.GetFileName(), &moduleInfo))
    {
+      m_fAllBegun = FALSE;
       m_ActiveObjs.DisconnectAll();
       m_ClassDescs.SetEmpty();
 
@@ -342,6 +341,7 @@ STDMETHODIMP cScriptMan::ClearModules()
 {
    AssertMsg(!m_sendingTo.Size(), "Cannot remove script modules from within a script");
 
+   m_fAllBegun = FALSE;
    m_ActiveObjs.DisconnectAll();
 
    m_ClassDescs.SetEmpty();
@@ -441,6 +441,7 @@ STDMETHODIMP cScriptMan::SetObjScripts(ObjID objId, const char ** ppszClasses, u
             return S_OK;
          }  
 
+   ZoneScopedN("Scripts of an object");
    HRESULT               result = S_OK;
    cScrObj *             pScrObj;
    cScrObj *             pOldScrObj;
@@ -474,13 +475,18 @@ STDMETHODIMP cScriptMan::SetObjScripts(ObjID objId, const char ** ppszClasses, u
       }
    }
 
-   if (m_fSendBeginMessages)
+   if (!m_fSendBeginMessages)
+      m_fAllBegun = FALSE;
+   else if (m_fAllBegun && !m_fFilterBeginMessages && !m_nDispatching)
    {
-      if (m_fFilterBeginMessages)
-         m_ActiveObjs.DispatchBeginScriptsFiltered(&m_NeedBeginMessage);
-      else
-         m_ActiveObjs.DispatchBeginScriptsAll();
+      // Nobody else is waiting for it. To look at all the objects with scripts,
+      // 1,500 in a large mission, would take 2.5 ms.
+      ++m_nDispatching;
+      pScrObj->DispatchBeginScripts();
+      --m_nDispatching;
    }
+   else
+      DispatchBeginScripts();
 
    // ... and who's old...
    sScrMsg * pMsg = new sScrMsg(objId, "EndScript");
@@ -591,15 +597,36 @@ STDMETHODIMP cScriptMan::BeginScripts()
    if (m_fSendBeginMessages)
       return S_FALSE; 
    m_fSendBeginMessages = TRUE; 
-   m_ActiveObjs.DispatchBeginScriptsAll(); 
+   DispatchBeginScripts(); 
    return S_OK; 
 }
+
+void cScriptMan::DispatchBeginScripts()
+{
+   if (m_fFilterBeginMessages)
+   {
+      m_ActiveObjs.DispatchBeginScriptsFiltered(&m_NeedBeginMessage);
+      return;
+   }
+   ++m_nDispatching;
+   m_ActiveObjs.DispatchBeginScriptsAll();
+   if (!--m_nDispatching)
+      m_fAllBegun = TRUE;
+}
+
+#ifdef DARK_PLATFORM_PS3
+void Ps3CountScripts(int *objects, int *scripts, int *notBegun)
+{
+   g_pScriptMan->m_ActiveObjs.CountScripts(objects, scripts, notBegun);
+}
+#endif
 
 STDMETHODIMP cScriptMan::EndScripts()
 {
    if (!m_fSendBeginMessages)
       return S_FALSE; 
    m_fSendBeginMessages = FALSE; 
+   m_fAllBegun = FALSE;
    m_ActiveObjs.DispatchEndScriptsAll(); 
    return S_OK; 
 }
@@ -1213,6 +1240,7 @@ HRESULT cScriptMan::SaveLoad(tPersistIOFunc pfnIO,
    {
       m_ActiveObjs.SetInfoFlagsAll(kSIF_SentBegin);
       m_fFilterBeginMessages = TRUE;
+      m_fAllBegun = FALSE;
 
       for (i = 0; i < iNumElements; ++i)
       {

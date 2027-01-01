@@ -244,6 +244,12 @@ void quat_slerp(quat * dest, quat * q1, quat * q2, float t)
 	float cos_omega, omega, sin_omega, s1, s2;
 	quat sum, dif, qs;
 
+	if (t == 0.0f)
+	{
+		quat_copy(dest, q1);
+		return;
+	}
+
 // Make sure we're taking the shorter arc.
 
 	sum.w = q1->w + q2->w;

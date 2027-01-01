@@ -359,7 +359,7 @@ sAISoundConceptDesc g_AISoundConceptDescs[] =
 
 sAISoundConceptDesc * AIGetConceptDesc(eAISoundConcept concept)
 {
-   for (int i = 0; i < sizeof(g_AISoundConceptDescs); i++)
+   for (int i = 0; i < sizeof(g_AISoundConceptDescs) / sizeof(g_AISoundConceptDescs[0]); i++)
    {
       if (g_AISoundConceptDescs[i].concept == concept)
          return &g_AISoundConceptDescs[i];
@@ -371,7 +371,7 @@ sAISoundConceptDesc * AIGetConceptDesc(eAISoundConcept concept)
 
 sAISoundConceptDesc * AIGetConceptDesc(const char * pszConceptLabelText)
 {
-   for (int i = 0; i < sizeof(g_AISoundConceptDescs); i++)
+   for (int i = 0; i < sizeof(g_AISoundConceptDescs) / sizeof(g_AISoundConceptDescs[0]); i++)
    {
       if (stricmp(g_AISoundConceptDescs[i].conceptLabel.text, pszConceptLabelText) == 0)
          return &g_AISoundConceptDescs[i];

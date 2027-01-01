@@ -32,6 +32,10 @@
 #include <initguid.h>
 #include <tcachiid.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_donors.h>
+#endif
+
 // Must be last header
 #include <dbmem.h>
 
@@ -109,6 +113,9 @@ STDMETHODIMP_(TraitID) cDonorCache::NewTrait(const sTraitDesc* tDesc)
     StatsByID.Grow(1);  // Increase the statistics dynamic array by a cleared element
 	ulong NextID = TraitDescs.Append(tDesc);  // Add the trait description to trait array
  	Assert_(TraitDescs.Size() == StatsByID.Size());  // Check for equivalent sizes
+#ifdef DARK_PLATFORM_PS3
+   Ps3TraitAdded(NextID);
+#endif
 	return NextID;
 }
 
@@ -185,6 +192,10 @@ STDMETHODIMP_(BOOL) cDonorCache::GetDonor(ObjID obj, TraitID trait, ObjID* donor
 STDMETHODIMP cDonorCache::Clear()
 {
    trSpew(("Clearing Donor Cache\n"));
+#ifdef DARK_PLATFORM_PS3
+   if (g_pPs3Heredity)
+      Ps3OwnersForget(OBJ_NULL, kPs3AllTraits);
+#endif
    Table.Clear(Params.max_entries); 
    LRU.DestroyAll();
    
@@ -327,6 +338,10 @@ STDMETHODIMP cDonorCache::SetParams(const sDonorCacheParams* params)
 
    if (!was_loading && (Params.flags & kDonorCacheLoading))
       Flush(FLUSH_ALL_OBJS,FLUSH_ALL_TRAITS); 
+#ifdef DARK_PLATFORM_PS3
+   if (g_pPs3Heredity)
+      Ps3OwnersEnable(!(Params.flags & kDonorCacheLoading));
+#endif
 
    return S_OK;
 }

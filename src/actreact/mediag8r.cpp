@@ -4,6 +4,7 @@
 */
 
 // $Header: r:/t2repos/thief2/src/actreact/mediag8r.cpp,v 1.2 1998/09/06 00:36:34 mahk Exp $
+#include <tracy/Tracy.hpp>
 #include <appagg.h>
 #include <mediag8r.h>
 #include <periog8r.h>
@@ -99,6 +100,7 @@ static void LGAPI media_handler(const sPhysMediaEvent* event, void* )
 
 static void obj_pos_handler(ObjID obj, const ObjPos* pos, void* )
 {
+   ZoneScopedN("Position: media");
    if (pos && !PhysObjHasPhysics(obj))
       update_contacts(obj,CellFromLoc((Location*)&pos->loc));
 }

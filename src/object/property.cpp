@@ -4,6 +4,7 @@
 */
 
 // $Header: r:/t2repos/thief2/src/object/property.cpp,v 1.65 1999/11/05 14:26:37 Justin Exp $
+#include <tracy/Tracy.hpp>
 #include <mprintf.h>
 
 #include <propert_.h>
@@ -29,6 +30,11 @@
 #include <netman.h>
 #include <iobjnet.h>
 #include <allocapi.h>
+
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_donors.h>
+#include <ps3_own.h>
+#endif
 
 // Must be last header
 #include <dbmem.h>
@@ -494,6 +500,17 @@ void cPropertyBase::Notify (ePropertyNotifyMsg msg, PropNotifyData data)
 }
 
 
+#if defined(DARK_PLATFORM_PS3) && defined(PS3_PROFILE)
+// In the order of ePropTimeStats
+sPs3Counter g_Ps3PropCounters[kPropNumTimeStats] =
+{
+   {"Property: copy"}, {"Property: donor"}, {"Property: exemplar"}, {"Property: start to go through"},
+   {"Property: next"}, {"Property: stop"}, {"Property: create"}, {"Property: delete"}, {"Property: get"},
+   {"Property: set"}, {"Property: relevant"}, {"Property: listeners"}, {"Property: touch"},
+   {"Property: requires"}, {"Property: implies"}, {"Property: rebuild concretes"}
+};
+#endif
+
 // This is here to serve as a profiler entry point 
 ObjID prop_inst_donor(ITrait* trait, ObjID obj)
 {
@@ -533,6 +550,8 @@ void cStoredProperty::Notify (ePropertyNotifyMsg msg, PropNotifyData data)
       case kObjNotifyDefault:
       case kObjNotifyPostLoad:
       {
+         ZoneScopedN("Property after loading");
+         ZoneName(mDesc.name, strlen(mDesc.name));
          sPropertyObjIter iter;
          // Give allocation credit to the particular property.
          mpStore->IterStart(&iter);
@@ -563,8 +582,12 @@ void cStoredProperty::Notify (ePropertyNotifyMsg msg, PropNotifyData data)
          break;
 
       case kObjNotifyLoad:
+      {
+         ZoneScopedN("Property loading");
+         ZoneName(mDesc.name, strlen(mDesc.name));
          Load(info.db.load, msg);
          break;
+      }
    }
 
 }
@@ -623,6 +646,10 @@ void cPropertyBase::CallListeners(ePropertyListenMsg msg, ObjID obj, sDatum dat,
 void cStoredProperty::CallListeners(ePropertyListenMsg msg, ObjID obj, sDatum value, ObjID donor)
 {
    STOREDPROP_TIMER(Listener); 
+#ifdef DARK_PLATFORM_PS3
+   if (msg & (kListenPropSet|kListenPropModify))
+      Ps3HasValue(obj,mID);
+#endif
    // invalidate trait
    if ((msg & (kListenPropSet|kListenPropUnset)) && !(msg & kListenPropLoad))
    {
@@ -657,11 +684,17 @@ HRESULT cStoredProperty::Create(ObjID obj)
    if (example != OBJ_NULL)
    {
       // Give allocation credit to the particular property.
+#ifdef DARK_PLATFORM_PS3
+      Ps3HasValue(obj,mID);
+#endif
       value = mpStore->Copy(obj,example); 
       msg |= kListenPropModify; 
    }
    else {
    // Give allocation credit to the particular property.
+#ifdef DARK_PLATFORM_PS3
+      Ps3HasValue(obj,mID);
+#endif
       value = mpStore->Create(obj);
    }
 
@@ -695,10 +728,14 @@ HRESULT cStoredProperty::Copy(ObjID targ, ObjID src)
       if (src != OBJ_NULL)
       {
          PROP_PUSH_BLAME(mAllocName); 
+         const BOOL relevant = cStoredProperty::IsSimplyRelevant(targ);
+#ifdef DARK_PLATFORM_PS3
+         Ps3HasValue(targ,mID);
+#endif
 
          sDatum dat;
          ePropertyListenMsg msg = kListenPropModify; 
-         if (!cStoredProperty::IsSimplyRelevant(targ))
+         if (!relevant)
          {
             EnforceRequirements(targ); 
 
@@ -744,6 +781,9 @@ HRESULT cStoredProperty::Set(ObjID obj, sDatum value)
 #endif
    STOREDPROP_TIMER(Set);
    PROP_PUSH_BLAME(mAllocName); 
+#ifdef DARK_PLATFORM_PS3
+   Ps3HasValue(obj,mID);
+#endif
    HRESULT result = mpStore->Set(obj,value); 
    if (result == S_OK)
       msg |= kListenPropSet; 
@@ -764,7 +804,7 @@ BOOL cStoredProperty::Touch(ObjID obj,sDatum* value)
       STOREDPROP_TIMER(Touch); 
       value = &val; 
       // Give allocation credit to the particular property.
-      if (!mpStore->Get(obj, value))
+      if (!MayHaveOwn(obj) || !mpStore->Get(obj, value))
          return FALSE; 
    }
 #ifdef NEW_NETWORK_ENABLED
@@ -790,7 +830,7 @@ HRESULT cStoredProperty::Delete(ObjID obj)
 
    sDatum value; 
    STOREDPROP_TIMER(Get); 
-   BOOL relevant = mpStore->Get(obj,&value);
+   BOOL relevant = MayHaveOwn(obj) && mpStore->Get(obj,&value);
    PROP_TIMER_STOP(); 
 
    if (relevant)
@@ -805,6 +845,13 @@ HRESULT cStoredProperty::Delete(ObjID obj)
       PROP_TIMER_STOP(); 
       PROP_POP_BLAME(); 
       
+#ifdef DARK_PLATFORM_PS3
+      Ps3HasNoValue(obj,mID);
+      // The listeners above could still ask for the value.
+      mpDonors->Touch(obj);
+      if (mpDonors != mpExemplars)
+         mpExemplars->Touch(obj);
+#endif
       if (mFlags & kRebuildConcretes)
          RebuildConcretes(obj);
 
@@ -1026,7 +1073,7 @@ void cStoredProperty::RebuildOneConcrete(ObjID obj)
    uPropListenerValue cbval;
 
    // Give allocation credit to the particular property.
-   BOOL relevant = mpStore->Get(obj, &value);
+   BOOL relevant = MayHaveOwn(obj) && mpStore->Get(obj, &value);
    ObjID donor = obj; 
    if (!relevant)
    {
@@ -1045,9 +1092,15 @@ void cStoredProperty::RebuildOneConcrete(ObjID obj)
 void cStoredProperty::RebuildConcretes(ObjID obj)
 {
    STOREDPROP_TIMER(RebuildConcretes); 
+   ZoneScopedN("Rebuild property");
+   ZoneName(mDesc.name, strlen(mDesc.name));
 
    if (OBJ_IS_CONCRETE(obj))
       RebuildOneConcrete(obj); 
+#ifdef DARK_PLATFORM_PS3
+   if (!Ps3Heredity(obj).heirs)
+      return;
+#endif
    
    // This is no longer an "else" to deal with concrete archetypes...
    cAutoIPtr<IObjectQuery> pQuery(mpDonors->GetAllHeirs(obj, kObjectConcrete));

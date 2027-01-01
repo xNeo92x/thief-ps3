@@ -85,6 +85,11 @@ public:
 	int EnumerateLevelHelper(const char* pSubpath, IStore* pSubstore, tStoreLevelEnumCallback, bool bAbsolute, void* pClientData);
 	int EnumerateStreamsHelper(const char* pSubpath, IStore* pSubstore, tStoreLevelEnumCallback, bool bAbsolute, void* pClientData);
 
+#ifdef DARK_PLATFORM_PS3
+	// Where a stream is: the archive and the part of it, see ps3_ahead.h
+	bool FindPlace(const char* pName, int* pArchive, uint32* pOffset, uint32* pSize);
+#endif
+
 protected:
 	void SetTopZip(cZipStorage* pStorage);
 	cZipSubstorage* MakeSubstorage(const char* pSubPath);
@@ -109,7 +114,15 @@ public:
 
 	IStoreStream* ReadyStreamAt(long nPos);
 	ulong LastModified();
+#ifdef DARK_PLATFORM_PS3
+	// See ps3_ahead.h
+	int ArchiveNumber();
+#endif
 
 private:
+#ifdef DARK_PLATFORM_PS3
+	enum { kArchiveUnknown = -2 };
+	int m_nArchive = kArchiveUnknown;
+#endif
 	IStoreStream* m_pZipStream;
 };

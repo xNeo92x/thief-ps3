@@ -2,10 +2,11 @@
 include("${PROJECT_SOURCE_DIR}/cmake/Ps3.cmake")
 
 add_library(ps3_base STATIC
-  base/ps3_align.cpp
+  base/ps3_checks.cpp
   base/ps3_crash.cpp
   base/ps3_log.cpp
   base/ps3_memory.c
+  base/ps3_small.cpp
   base/ps3_stdio.c
   base/ps3_system.cpp
   base/ps3_thread.cpp
@@ -20,7 +21,7 @@ target_include_directories(ps3_base PUBLIC base)
 # These functions must not be turned into calls of themselves.
 set_source_files_properties(base/ps3_memory.c PROPERTIES
   COMPILE_OPTIONS "-fno-builtin;-fno-tree-loop-distribute-patterns")
-target_compile_options(ps3_base PRIVATE -Wall -fno-sanitize=alignment)
+target_compile_options(ps3_base PRIVATE -Wall -fno-sanitize=all)
 target_link_libraries(ps3_base PUBLIC lv2dbg net sysutil sysmodule io rt lv2 m)
 
 add_library(ps3_gfx STATIC

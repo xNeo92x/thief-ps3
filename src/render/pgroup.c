@@ -160,10 +160,9 @@ static int sim_time(ParticleGroup *pg)
 // do the processing for this particle group, based on
 // whether we saw it last frame and its flags; return TRUE
 // to delete the object
-BOOL ParticleGroupSim(ObjID obj)
+BOOL ParticleGroupSim(ParticleGroup *pg)
 {
    BOOL result = FALSE;
-   ParticleGroup *pg = ObjGetParticleGroup(obj);
 
    if (should_sim(pg)) {
       int time = sim_time(pg);

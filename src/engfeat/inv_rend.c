@@ -50,6 +50,7 @@
 #include <memall.h>
 #ifdef DARK_PLATFORM_PS3
 #include <ps3_model.h>
+#include <timer.h>
 #endif
 #include <dbmem.h>   // must be last header! 
 
@@ -67,6 +68,19 @@
 #define INV_NO_MODEL (-1)
 
 
+#ifdef DARK_PLATFORM_PS3
+// What a model in the HUD looks like depends on this.
+struct sDrawn
+{
+   sInvRendView view;
+   Rect rect;
+   float zoom;
+   int model_idx, obj_id, distant;
+   short w, h;
+   ulong time;              // in half seconds: now and then it is worked out anew
+};
+#endif
+
 // internal structure, we dont expose details of this
 struct _invRendState {
    sInvRendView view;
@@ -79,6 +93,10 @@ struct _invRendState {
    grs_canvas vis_buffer;   // visible buffer; sub canvas of screen canvas specified by draw_rect.
    Rect draw_rect;
    sInvRenderType rendtype;
+#ifdef DARK_PLATFORM_PS3
+   struct sDrawn drawn;
+   sPs3ModelRecord record;  // how it was drawn
+#endif
 };
 
 // the override how i draw properties
@@ -142,6 +160,44 @@ static void end_ir_stride(void)
 
 #ifdef DARK_PLATFORM_PS3
 static const mxs_vector no_scale = {1.0f, 1.0f, 1.0f};
+
+static void get_drawn(const invRendState *us, struct sDrawn *drawn)
+{
+   memset(drawn, 0, sizeof(*drawn));
+   drawn->view.cam_dist = us->view.cam_dist;
+   drawn->view.off_ang = us->view.off_ang;
+   drawn->view.lighting = us->view.lighting;
+   drawn->rect = us->draw_rect;
+   drawn->zoom = gRenderZoom;
+   drawn->model_idx = us->model_idx;
+   drawn->obj_id = us->obj_id;
+   drawn->distant = us->flags & INVREND_DISTANT;
+   drawn->w = us->vis_buffer.bm.w;
+   drawn->h = us->vis_buffer.bm.h;
+   drawn->time = tm_get_millisec() / 500;
+}
+
+static void render_single_obj(invRendState *us, BOOL bClearZBuffer);
+
+// Draws a model as it was drawn in the last frame, if nothing has changed. To set up
+// a camera and lights for each of the 20 shields and gems took 0.4 ms.
+static BOOL repeat_single_obj(invRendState *us)
+{
+   struct sDrawn now;
+   mds_model *m;
+
+   if (!us->record.source || us->back_buffer || g_inv_bcolor != -1 || (us->flags & INVREND_CLEAR))
+      return FALSE;
+   get_drawn(us, &now);
+   if (memcmp(&now, &us->drawn, sizeof(now)))
+      return FALSE;
+   m = (mds_model *)objmodelGetModel(us->model_idx);
+   if (!m || m->parms)
+      return FALSE;
+   md_mat_colors_set(m);
+   objmodelSetupMdTextures(us->obj_id, m, us->model_idx);
+   return Ps3ModelRepeat(&us->record);
+}
 #endif
 
 // if there is a back buffer, render there, else render to vis_buffer
@@ -277,9 +333,17 @@ static void render_single_obj(invRendState *us, BOOL bClearZBuffer)
 
 		 start_ir_stride(!software_back_buffer && g_lgd3d);//zb
 #ifdef DARK_PLATFORM_PS3
+         if (!software_back_buffer && !us->back_buffer && !parms)
+         {
+            get_drawn(us, &us->drawn);
+            Ps3ModelWriteDown(&us->record);
+         }
          if (software_back_buffer || !Ps3ModelDraw(us->model_idx, m, parms, &no_scale, TRUE))
 #endif
          md_fancy_render_model(m,parms);
+#ifdef DARK_PLATFORM_PS3
+         Ps3ModelWriteDown(NULL);
+#endif
 		 end_ir_stride(); //zb
       }
 
@@ -431,6 +495,9 @@ static void invrend_init_state(invRendState* us, int flags, const Rect *r, grs_c
    us->back_buffer=draw_cnv;
 
    us->view.lighting = 1.0;
+#ifdef DARK_PLATFORM_PS3
+   us->record.source = NULL;
+#endif
 }
 
 // need to look up inv_rend property here!
@@ -639,6 +706,9 @@ void invRendFlushQueue(void)
    {
       invRendState *us=objQueue[i];
    
+#ifdef DARK_PLATFORM_PS3
+      if (!repeat_single_obj(us))
+#endif
       render_single_obj( us, FALSE );
 
       us->flags &= ~INVREND_IN_QUEUE;

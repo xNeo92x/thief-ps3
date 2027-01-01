@@ -284,6 +284,15 @@ private:
 
    // This tells us whether to use m_NeedBeginMessage.
    BOOL                      m_fFilterBeginMessages;
+
+   // Sends BeginScript to all scripts that have not had it yet. 
+   void DispatchBeginScripts();
+   // Every script that exists has had it
+   BOOL                      m_fAllBegun;
+   int                       m_nDispatching;
+#ifdef DARK_PLATFORM_PS3
+   friend void Ps3CountScripts(int *objects, int *scripts, int *notBegun);
+#endif
    
    // Check for currently pumping
    BOOL                      m_fInPump;

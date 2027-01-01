@@ -54,6 +54,7 @@ extern mmf_attachment_cback mmd_attachment_cback; // libsrc/mm/render.c
 
 static sModel *s_models[MAX_OBJMODELS];
 static BOOL s_off;
+static sPs3ModelRecord *s_record;
 
 // ---- Preparing a model -------------------------------------------------------------
 
@@ -534,12 +535,8 @@ static BOOL IsNear(const mxs_vector *place, float radius)
    return mx_dist2_vec(place, &r3_get_view_trans()->vec) < radius * radius;
 }
 
-static void Draw(const sModel *model, const mms_model *mesh, const tPs3MeshPart *parts, int partCount,
-   const mxs_vector *scale, BOOL lit, BOOL near, const sLgd3dState *engine)
+static void SetGroups(sPs3MeshGroup *groups, const sModel *model, const mms_model *mesh)
 {
-   sPs3MeshGroup groups[MAX_GROUPS];
-   sPs3MeshLight light;
-   sPs3MeshState state;
    int i;
    PS3_ZONE("Textures and colors");
    memset(groups, 0, model->groupCount * sizeof(*groups));
@@ -558,6 +555,16 @@ static void Draw(const sModel *model, const mms_model *mesh, const tPs3MeshPart 
       }
    }
    PS3_ZONE_END();
+}
+
+static void Draw(const sModel *model, const mms_model *mesh, const tPs3MeshPart *parts, int partCount,
+   const mxs_vector *scale, BOOL lit, BOOL near, const sLgd3dState *engine)
+{
+   sPs3MeshGroup groups[MAX_GROUPS];
+   sPs3MeshLight light;
+   sPs3MeshState state;
+   int i;
+   SetGroups(groups, model, mesh);
    PS3_ZONE("Mesh state");
    SetState(&state, engine);
    i = Ps3MeshBegin(&state);
@@ -570,6 +577,22 @@ static void Draw(const sModel *model, const mms_model *mesh, const tPs3MeshPart 
    PS3_ZONE("Mesh commands");
    Ps3MeshDraw(model->mesh, parts, partCount, scale ? scale->el : NULL, &light, groups, model->groupCount, near);
    PS3_ZONE_END();
+   if (s_record && !scale && !mesh && partCount <= (int)(sizeof(s_record->parts) / sizeof(s_record->parts[0])))
+   {
+      s_record->source = model->source;
+      s_record->partCount = partCount;
+      s_record->near = near;
+      s_record->state = state;
+      s_record->light = light;
+      memcpy(s_record->parts, parts, partCount * sizeof(*parts));
+   }
+}
+
+void Ps3ModelWriteDown(sPs3ModelRecord *record)
+{
+   s_record = record;
+   if (record)
+      record->source = NULL;
 }
 
 // The matrices of a part and of all that hangs on it.
@@ -656,6 +679,8 @@ BOOL Ps3ModelDraw(int index, mds_model *source, const mds_parm *parms, const mxs
    if (!model || !model->mesh)
       return FALSE;
    trans = r3_get_object_trans();
+   if (s_record)
+      s_record->index = index;
    size = fabsf(scale->x);
    size = size > fabsf(scale->y) ? size : fabsf(scale->y);
    size = size > fabsf(scale->z) ? size : fabsf(scale->z);
@@ -666,6 +691,22 @@ BOOL Ps3ModelDraw(int index, mds_model *source, const mds_parm *parms, const mxs
    PS3_ZONE_END();
    Draw(model, NULL, parts, source->subobjs, scaled ? scale : NULL, lit, IsNear(&trans->vec, source->radius * size),
       &engine);
+   return TRUE;
+}
+
+BOOL Ps3ModelRepeat(const sPs3ModelRecord *record)
+{
+   sPs3MeshGroup groups[MAX_GROUPS];
+   const sModel *model;
+   if (s_off || !g_lgd3d || !record->source)
+      return FALSE;
+   model = FindModel(record->index, record->source);
+   if (!model || !model->mesh)
+      return FALSE;
+   SetGroups(groups, model, NULL);
+   if (Ps3MeshBegin(&record->state))
+      Ps3MeshDraw(model->mesh, record->parts, record->partCount, NULL, &record->light, groups, model->groupCount,
+         record->near);
    return TRUE;
 }
 

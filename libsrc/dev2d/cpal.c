@@ -105,7 +105,8 @@ extern bool gr_get_contrast_state(float *about,float *scale)
 // protect==TRUE mean that index will not be contrast adjusted
 extern void gr_contrast_protect_range(int start,int end,bool protect)
 {
-   while (start<=end) 
+   // With 16 bits per pixel there is no palette, and a colour may arrive here (uigame.cpp).
+   while (start<=end && start<256) 
       _protect[start++]=protect;
 }
 

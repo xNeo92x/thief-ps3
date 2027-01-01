@@ -83,6 +83,9 @@
 #include <dbfile.h>
 #include <sdesbase.h>
 #include <sdesc.h>
+#ifdef __PS3__
+#include <ps3_paths.h>
+#endif
 
 
 // Must be last header
@@ -533,6 +536,9 @@ void cAIPathDB::Init()
 
    LGALLOC_POP_CREDIT();
 
+#ifdef __PS3__
+   Ps3PathsChanged();
+#endif
    AICreatureSizeInit();
 }
 
@@ -540,6 +546,9 @@ void cAIPathDB::Init()
 
 void cAIPathDB::Term()
 {
+#ifdef __PS3__
+   Ps3PathsChanged();
+#endif
    if (m_Cells)
    {
       int i;
@@ -5868,6 +5877,9 @@ void AIPathFindRead(ITagFile * pTagFile)
       mprintf("No AI pathfinding database.\n");
 #endif
    pTagFile->CloseBlock();
+#ifdef __PS3__
+   Ps3PathsChanged();
+#endif
    
    if (rehint)
    {

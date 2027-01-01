@@ -5,6 +5,7 @@
 
 // $Header: r:/t2repos/thief2/src/sim/objpos.cpp,v 1.24 2000/02/24 23:43:12 mahk Exp $
 
+#include <tracy/Tracy.hpp>
 #include <float.h>
 #include <objpos.h>
 #include <refsys.h>
@@ -41,6 +42,10 @@
 
 #include <initguid.h>
 #include <posiid.h>
+
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_own.h>
+#endif
 
 #include <dbmem.h>
 
@@ -157,6 +162,9 @@ public:
    {
       mpStore->SetOps(&mOps);
       mDesc.flags |= kPropertySendBeginCreate; 
+#ifdef DARK_PLATFORM_PS3
+      Ps3TellAlways(mID); // see Notify()
+#endif
    }
    
    STANDARD_DESCRIBE_TYPE(Position);
@@ -260,10 +268,45 @@ mxs_vector *ObjPosGetLocVector(ObjID obj)
 
 
 
+#ifdef DARK_PLATFORM_PS3
+EXTERN BOOL PosPropLock;
+EXTERN BOOL PhysObjHasPhysics(ObjID objID);
+EXTERN BOOL CreatureExists(const ObjID objID);
+EXTERN void objShadowUncache(ObjID obj);
+
+static unsigned gFrame;
+
+// The physics puts everything that could move in its place in every frame, and so does a creature
+// with the things it wears. TRUE: there it already is, and nobody has to hear about it again.
+static BOOL AlreadyThere(ObjID obj, const mxs_vector* pos, const mxs_angvec* ang)
+{
+   const ObjPos* now = OBJ_IS_CONCRETE(obj) ? gPosVec[obj] : NULL;
+   // Who passes the record itself may have changed it.
+   if (!now || pos == &now->loc.vec || ang == &now->fac ||
+       memcmp(&now->loc.vec,pos,sizeof(*pos)) || memcmp(&now->fac,ang,sizeof(*ang)))
+      return FALSE;
+   // If it is not the physics itself, the physics has to know: that stops what is falling.
+   // And the cells a creature is in depend on its pose as well.
+   if ((!PosPropLock && PhysObjHasPhysics(obj)) || CreatureExists(obj))
+      return FALSE;
+   // Everything has another frame in which it counts as moved all the same. Other things may have
+   // changed: a model, and with it the cells it is in.
+   if (((gFrame + obj) & 15) == 0)
+      return FALSE;
+   // A door may have been opened that kept the light away. The light gem and the guards go by that.
+   objShadowUncache(obj);
+   return TRUE;
+}
+
+#endif
 void ObjPosUpdate(ObjID obj, const mxs_vector* pos, const mxs_angvec* ang)
 {
    Assert_(pos && ang); 
    Assert_(!_isnan(pos->x) && !_isnan(pos->y) && !_isnan(pos->z));
+#ifdef DARK_PLATFORM_PS3
+   if (AlreadyThere(obj,pos,ang))
+      return;
+#endif
 
    ObjPos* thepos = NULL;
 
@@ -375,6 +418,9 @@ void ObjPosListen(ObjPosCB cb, void* data)
 
 void ObjPosSynchronize(void)
 {
+#ifdef DARK_PLATFORM_PS3
+   ++gFrame;
+#endif
    gPosProp->SendChangeCalls(); 
 }
 
@@ -468,6 +514,7 @@ void cPosProp::SendChangeCalls(void)
 
       if (mNeedsReref.IsSet(obj))
       {
+         ZoneScopedN("Object references");
          if (ObjHasRefs(obj))
             ObjUpdateLocs(obj); 
          else

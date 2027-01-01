@@ -93,6 +93,7 @@ redist
 /build-align/
 /build-leaks/
 /build-profile/
+/build-bounds/
 /build-pc/
 /tools/ps3/local.sh
 *.self

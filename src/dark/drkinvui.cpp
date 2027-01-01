@@ -1957,6 +1957,88 @@ void AnnotateObject(ObjID obj, int wid, int hgt)
    guiStyleCleanupFont(NULL,StyleFontNormal);
 }
 
+#ifdef DARK_PLATFORM_PS3
+// What is written over the selected weapon and item. In every frame the engine took a canvas from
+// the heap, looked the name up in the string tables, drew the letters and copied all pixels that are
+// not empty. It stays the same as long as the object, its number and the size do; half a second
+// later it is written anew in case something else has changed.
+struct sLabel
+{
+   grs_canvas* canvas;
+   ObjID obj;
+   int count;
+   ulong time;
+   short x, y, w, h; // the part with letters in it
+   BOOL compass1, compass2;
+};
+
+static sLabel s_labels[kNumItemSels];
+
+static void forget_label(sLabel& label)
+{
+   if (label.canvas)
+      gr_free_canvas(label.canvas);
+   memset(&label,0,sizeof(label));
+}
+
+static void find_label_pixels(sLabel& label)
+{
+   const grs_bitmap& bm = label.canvas->bm;
+   const int pixel = bm.type == BMT_FLAT8 ? 1 : 2;
+   int left = bm.w, right = 0, top = bm.h, bottom = 0;
+   for (int y = 0; y < bm.h; y++)
+   {
+      const uchar* row = bm.bits + y * bm.row;
+      for (int x = 0; x < bm.w; x++)
+         if (row[x * pixel] | row[x * pixel + pixel - 1])
+         {
+            if (x < left) left = x;
+            if (x >= right) right = x + 1;
+            if (y < top) top = y;
+            bottom = y + 1;
+         }
+   }
+   label.x = left;
+   label.y = top;
+   label.w = right > left ? right - left : 0;
+   label.h = bottom > top ? bottom - top : 0;
+}
+
+static const sLabel& get_label(int which, ObjID obj, int w, int h, ulong time)
+{
+   sLabel& label = s_labels[which];
+   int count = 0;
+   cAutoIPtr<IIntProperty> pStackProp ( pContainSys->StackCountProp() );
+   pStackProp->Get(obj,&count);
+
+   if (label.canvas && label.obj == obj && label.count == count && time - label.time < 500 &&
+       label.canvas->bm.w == w && label.canvas->bm.h == h && label.canvas->bm.type == grd_canvas->bm.type)
+      return label;
+
+   if (!label.canvas || label.canvas->bm.w != w || label.canvas->bm.h != h ||
+       label.canvas->bm.type != grd_canvas->bm.type)
+   {
+      forget_label(label);
+      label.canvas = gr_alloc_canvas(grd_canvas->bm.type,w,h);
+   }
+   label.obj = obj;
+   label.count = count;
+   label.time = time;
+
+   gr_push_canvas(label.canvas);
+   gr_clear(0);
+   AnnotateObject(obj,w,h);
+   gr_pop_canvas();
+   find_label_pixels(label);
+
+   AutoAppIPtr_(ObjectSystem,pObjSys);
+   AutoAppIPtr_(TraitManager,pTraitMan);
+   label.compass1 = pTraitMan->ObjHasDonor(obj,pObjSys->GetObjectNamed("Compass"));
+   label.compass2 = pTraitMan->ObjHasDonor(obj,pObjSys->GetObjectNamed("Compass2"));
+   return label;
+}
+
+#endif
 //
 // Actually render the transparent item and weapon selections
 //
@@ -1983,6 +2065,7 @@ static void render_selection_display(ulong time)
       }
 
 
+#ifndef DARK_PLATFORM_PS3
       AutoAppIPtr_(ObjectSystem,pObjSys);
       AutoAppIPtr_(TraitManager,pTraitMan);
 
@@ -1994,6 +2077,7 @@ static void render_selection_display(ulong time)
 #endif
       ObjID compass2_arch = pObjSys->GetObjectNamed("Compass2");
       BOOL compass2=pTraitMan->ObjHasDonor(state.obj,compass2_arch);
+#endif
 
       if (is_expired(i))
          continue;
@@ -2024,6 +2108,10 @@ static void render_selection_display(ulong time)
       if (!RECT_ENCLOSES(&screen,&draw))
          continue;
 
+#ifdef DARK_PLATFORM_PS3
+      const sLabel& label = get_label(i,state.obj,RectWidth(&draw),RectHeight(&draw),time);
+      const BOOL compass1 = label.compass1, compass2 = label.compass2;
+#else
       grs_canvas* pcanv = gr_alloc_canvas(grd_canvas->bm.type,RectWidth(&draw),RectHeight(&draw));
       // @TODO: fix clipping (?) bug so that we can go to a sub-canvas
       // of grd_canvas rather than an off-screen canvas
@@ -2035,6 +2123,7 @@ static void render_selection_display(ulong time)
       gr_push_canvas(pcanv);
       gr_clear(0);
       gr_pop_canvas();
+#endif
 
       if (compass1||compass2)  // why cant i set this once?
          state.flags&=~(INVREND_ROTATE|INVREND_DISTANT|INVREND_DIMMED);
@@ -2090,6 +2179,16 @@ static void render_selection_display(ulong time)
       invRendDrawUpdate(state.render);
 
       // draw the object name
+#ifdef DARK_PLATFORM_PS3
+      if (label.w > 0)
+      {
+         grs_bitmap part;
+         gr_init_sub_bitmap(&label.canvas->bm,&part,label.x,label.y,label.w,label.h);
+         part.flags |= BMF_TRANS;
+         gr_set_cliprect(0,0,grd_canvas->bm.w,grd_canvas->bm.h);
+         gr_bitmap(&part,draw.ul.x+label.x,draw.ul.y+label.y);
+      }
+#else
       gr_push_canvas(pcanv);
       AnnotateObject(state.obj,RectWidth(&draw),RectHeight(&draw));
       gr_pop_canvas();
@@ -2098,6 +2197,7 @@ static void render_selection_display(ulong time)
       gr_set_cliprect(0,0,grd_canvas->bm.w,grd_canvas->bm.h);
       gr_bitmap(&pcanv->bm,draw.ul.x,draw.ul.y);
       gr_free_canvas(pcanv);
+#endif
    }
 }
 
@@ -2597,6 +2697,10 @@ void InvUIInit(void)
 void InvUITerm(void)
 {
    radial_close(FALSE);
+#ifdef DARK_PLATFORM_PS3
+   for (int i = 0; i < kNumItemSels; i++)
+      forget_label(s_labels[i]);
+#endif
    SafeRelease(gInvRadialFontRes);
    gInvRadialFontName[0] = '\0';
    SafeRelease(pContainSys);

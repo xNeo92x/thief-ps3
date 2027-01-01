@@ -118,7 +118,9 @@ distance from walls they had.
   the picture there is now one test per object and frame, four if it moves, and all of
   them when it gets into another cell (`objGetDrawShadows`). The AI and the light gem
   still get exact values.
-- **The HUD** uses the same path for compass, shields and the chosen things. The pictures
+- **The HUD** uses the same path for compass, shields and the chosen things. To set up a
+  camera and lamps for each of its 20 models took 0.4 ms per frame, so that is kept for
+  those that look as before (`Ps3ModelRepeat`), and so are the names below them. The pictures
   in the shop are drawn by the engine's software renderer `g2`, which had never run on a
   big-endian machine: a pointer and an integer shared their memory.
 - **Particles** (flames, smoke, sparks) are 16 bytes each. The vertex fetch repeats them
@@ -138,6 +140,104 @@ same value, and less than 1 % differ by more than 8 of 255 steps: edges of parti
 weapon and the turning things in the HUD, which move on between the two pictures. Larger
 differences were places where the test had put the camera into a wall. There the new
 renderer shows more of the level.
+
+## The game's logic
+
+What is left of a frame after drawing belongs to the game itself. In missions with many
+creatures that was not enough: at the start of `MISS16` it needed 36 ms. Most of that
+went into the way things were done, not into what was done. The results are the same as
+before, and where the engine's own way stays in the program, a command compares both.
+
+- **Mission scripts** are x86 programs (`.osm`). The interpreter that came with the engine
+  read and decoded every instruction each time it ran, which took about 1,000 cycles.
+  `osm32core.cpp` decodes the code once, into operations of 16 bytes, keeps the program's
+  registers in registers of the PPE and jumps from one operation to the next. Rare
+  instructions are left to the old interpreter. With `!osm 2` both run every instruction
+  and the results are compared: 163 million instructions in all 17 missions, none with a
+  different result. The setting `osm_core` (0, 1 or 2) chooses the interpreter.
+- **The first message of a script** (`BeginScript`) has to reach each script once. To be
+  sure, the engine went through all objects with scripts, 1,500 in `MISS16`, whenever
+  one object got or lost a metaproperty: 2.5 ms. Once all have had it, only the object
+  that changes is looked at (`cScriptMan::SetObjScripts`). `!osm` counts scripts without it.
+- **Inheritance.** Most properties of an object come from its archetype or a metaproperty,
+  and the engine looks for them thousands of times per frame. It kept the last 1,024
+  answers. `ps3_donors.cpp` has a table with every answer that has been asked for, and a
+  change empties only the rows it concerns. `!donors` compares the tables with a search.
+- **Ways of the creatures.** A guard who cannot get to the player looks for a way again
+  in every frame, and each time twice. Where there is none, the search (A*) has to try
+  every place he can get to. The engine kept those still to be looked at in a list all
+  over the memory and went through all of it for every step, which took up to 50 ms in
+  `MISS2`, for each guard. `ps3_paths.cpp` takes the same steps with the numbers next to
+  each other, 32 at a time with VMX: 0.4 ms on average instead of 4.8. To find the cell
+  that a place belongs to, it has a map of the level in squares of 8 feet instead of
+  testing all 9,000 cells. `!paths test 300` compares both with 300 ways all over the
+  level: the same ways, step by step, in all 17 missions. `!paths 2` does it while playing.
+- **Animation.** For every joint of every creature the engine locked the motion's data,
+  worked out the place of the joint's numbers and released the data again. Now one function
+  takes all joints of a frame out in one go (`MotFrameCallback`): 0.07 ms per creature
+  instead of 0.16. Creatures far away whose AI rests are not animated, as before.
+- **Making and deleting objects.** An arrow that hits, a spark, a drop of blood: each is an
+  object that is made and deleted again. To delete one, the engine looked for it in the
+  tables of all 333 properties and 65 kinds of links, and then in the list of all objects
+  from its beginning. `ps3_own.h` has a bit for every property of every object and two for
+  every kind of link, so that nearly all tables can be left out; who asks for a property
+  looks at the bit first, too. `!own` goes through all tables and looks for missing bits:
+  none in all 17 missions. It also looks for each link from both of its ends.
+  `!objects broadhead 50` makes and deletes 50 arrows: 0.84 and 0.52 ms each, before 1.02
+  and 1.93; sparks 0.24 and 0.16, before 0.30 and 1.41.
+- **Small blocks of memory.** In every frame of a fight the engine asks for 700 to 1,270
+  blocks and gives them back, which took the C library 1.0-1.8 ms. `ps3_small.cpp` hands
+  out blocks of up to 1 KB from pages that hold only one size: 0.14-0.25 ms.
+- **Who hears a sound.** Every step of a creature is a sound. The engine sent each through
+  all rooms within its reach and worked out the exact way to everybody there. Only then did
+  it ask whether that creature had any use for it, and most have none: to them, most sounds
+  mean nothing, and the others count within 23 to 45 feet, or three times that for good
+  ears. Now it asks first (`cPropSndInst::MayNotice`; 49,000 creatures left out in two
+  missions, none of them would have heard the sound), and a sound that means nothing to
+  creatures only goes as far as the player. `ps3_rooms.cpp` has the rooms and their doors
+  in one list, which makes the way through them 3 to 4 times as fast. `!rooms test 300`
+  compares 300 sounds all over the level with the engine's way: the same rooms in the same
+  order in all 17 missions.
+- **Things that stay where they are.** The physics puts everything that could move in its
+  place in every frame, and each time its cells, its room and its light were worked out
+  again. `ObjPosUpdate` leaves alone what is already there. Torches and other animated
+  things that nobody sees no longer tell everybody in every frame that they have changed.
+
+## Files
+
+The console's disk needs 13-16 ms to find something, as long as a frame.
+
+- **The archives** (`.crf`) are read in blocks of 32 KB, which stay in 16 MB of memory
+  (`ps3_ahead.cpp`). When a sound is to start, a thread fetches its blocks, and the
+  sound starts as soon as they are there, usually in the next frame. Before, the game
+  stood still meanwhile. Streams are read three blocks ahead. `!disk` tells how often
+  the game still had to wait, `!disk 1` also for what.
+- **Motions and models** (`motions.crf`, `mesh.crf`, `obj.crf`) are unpacked after the
+  start by a thread that gets what the engine leaves of the PPE's two hardware threads
+  (`ps3_unpacked.cpp`): 3,900 files, 30 MB, 2-6 s. What a creature does next is known only
+  when it does it, and a guard who draws his sword gets another model with other textures.
+  To read and unpack them then took 15-110 ms. Nearly half of what is in the two archives
+  with the models was of use only to those who made them; it stays on the disk. The fonts
+  and texts of the menus are unpacked as well: a script can show a message at any time.
+- **Missions** (`.mis`, `DARK.GAM`) consist of up to 1,800 parts, which the engine reads in
+  any order. They are fetched as a whole, half a megabyte at a time, as soon as the loading
+  screen has opened them.
+- **Saved games** are read and written through a window in memory (`ps3_vfile.cpp`). The
+  engine goes to the end of each of the 30,000 values it has loaded, where it is anyway, and
+  back to write the length of each one it has saved; with every seek the C library forgot its
+  buffer or wrote it to the disk. Copies of all parts, kept for the sake of other versions of
+  the engine, took up to 10 MB until the next mission; they are gone.
+- **Lists while loading:** a game is loaded in four steps, and after each of them the engine
+  entered all links again (11,700 in `MISS13`), with a search through all links of the object
+  for each. Now it does so only when there are new ones. Whenever one of the 1,700 parts of
+  the files was opened or closed, it looked through their records; now it compares numbers.
+- **Timers of the mixer** run in the engine's thread. Each fade had a thread of its own,
+  and to end that took 20-40 ms.
+
+In `MISS9` the first picture of the mission now comes after 5.1 s (8.1 before). Quick loading
+takes 4.3 s (9.1) there and quick saving 0.26 s (1.7). In `MISS13` the longest frame of a quick
+load went from 7.8 to 3.1 s and that of a quick save from 3.0 to 0.74 s, in the measuring build.
+1.9 of the 3.1 s go into objects, their properties and links.
 
 ## Sound
 
@@ -159,13 +259,15 @@ Measured on the console: 6-9 us per block for one voice, 70 us for the reverb,
 560 us for 54 voices (10 % of one SPU), 15-45 us on the PPU. In the mission 4 to
 6 sounds play at a time, 35-50 us per block, and no block came too late.
 
-Sounds are still read from the hard disk in the game thread when they start,
-which can cost a frame.
+Two recordings of 25 seconds in `MISS1` and `MISS2` (`!record`), walking and fighting, were
+compared with the files of the sounds: nearly all of the 130 single sounds begin within a
+block of their time. 120 have the right volume to 3 dB, most of them to 0.5; the others are
+covered by louder ones or break off.
 
 ## Main memory
 
-The program itself takes 22 MB, which leaves 191 MB. In the training mission
-130 MB of them stay free, on the console as well. The large pieces:
+The program itself takes 22 MB, which leaves 191 MB. At least 45 MB of them stay free in
+every mission (see the table below). The large pieces:
 
 | What | Size |
 | --- | --- |
@@ -175,6 +277,9 @@ The program itself takes 22 MB, which leaves 191 MB. In the training mission
 | Names of the settings (`config.c`) | 3.3 MB |
 | Canvases and their copies | 3 x 1 MB |
 | Cache of the resources (`resman.cpp`) | at most 32 MB, 3-5 MB in the training mission |
+| Motions and models, unpacked (`ps3_unpacked.cpp`) | 30 MB |
+| Blocks of up to 1 KB (`ps3_small.cpp`) | 10-22 MB |
+| Blocks of the archives (`ps3_ahead.cpp`) | 16 MB |
 | Memory of the script modules (`osm32bridge.cpp`) | grows in steps of 256 KB |
 
 The first version ran out of memory after twelve minutes, although it played on.
@@ -200,8 +305,8 @@ starts 900 sounds within a minute.
 | Script | Purpose |
 | --- | --- |
 | `tools/ps3/build.sh [target]` | builds into `build-ps3/` |
-| `tools/ps3/rpcs3.sh [-t s] target` | runs a program in the RPCS3 emulator without a window |
-| `tools/ps3/ps3.py run target` | uploads to the console, starts it, prints its log |
+| `tools/ps3/rpcs3.sh [-t s] target` | runs a program in the RPCS3 emulator without a window; tests run on the console |
+| `tools/ps3/ps3.py run target` | uploads to the console, starts it, prints its log (`-T` with the time of each line) |
 | `tools/ps3/console.py` | remote console: log and commands over TCP port 9460 |
 | `tools/ps3/addr2line.sh target address...` | names the functions of a crash report |
 | `tools/ps3/pctests/run.sh` | tests of the aim assist's arithmetic, on the PC |
@@ -209,12 +314,15 @@ starts 900 sounds within a minute.
 | `tools/ps3/leaks.py log` | names the functions in the lists of `!leaks` |
 | `tools/ps3/checkfloats.py` | finds float accesses the console cannot do; `build.sh` runs it after linking |
 | `PS3_BUILD=build-profile tools/ps3/build.sh thief2` | a build that measures the parts of a frame |
+| `PS3_BUILD=build-bounds …` | a build that prints every access beyond the end of an array (`ps3/base/ps3_checks.cpp`) |
+| `PS3_BUILD=build-align …` | a build that prints every use of an unaligned pointer |
+| `PS3_BUILD=build-leaks …` | a build that lists memory nobody frees (`!leaks`) |
 
 `tools/ps3/env.sh` explains the settings (toolchain folder, console address).
 
-The emulator is good for finding errors early, not for speed: it is faster than
-the console in most things and more forgiving in others. It is silent, and so is
-the console when a test runs there (`ps3.py run`, except with `-s` or `-k`).
+Tests run on the console only. The emulator is faster in most things and more forgiving
+in others, so what works there says little. A test on the console is silent, except with
+`-s` or `-k` (`ps3.py run`).
 
 A running game takes commands over the remote console or with `-c`: pictures,
 pad and stick movements, sound recordings (`ps3/engine/ps3_events.cpp`). Builds
@@ -223,9 +331,28 @@ follow objects and send script messages (`ps3/engine/ps3_test.cpp`).
 
 `!zones 5 0.05` in a `build-profile` build measures for 5 seconds and prints a tree of
 all parts that took more than 0.05 ms per frame, with the mean and the longest frame
-next to each other. The names are the engine's own Tracy zones
-(`ps3/base/ps3_profile.h`, `ps3/profile/tracy`). `PS3_BUILD=build-profile` also makes
-`ps3.py` and `rpcs3.sh` take that build.
+next to each other, and how often memory and properties were asked for. The names are the
+engine's own Tracy zones (`ps3/base/ps3_profile.h`, `ps3/profile/tracy`) and its timers
+(`timings.h`). `PS3_BUILD=build-profile` also makes `ps3.py` take that build. `!hitches 25`
+writes a line for every frame longer than 25 ms: the parts that took longer than they
+usually do.
+
+Where a part of the engine has a replacement, a command compares the two or turns the new
+one off:
+
+| Command | What it does |
+| --- | --- |
+| `!world 0`, `!models 0` | the engine's drawing |
+| `!osm 2` | both script interpreters run every instruction |
+| `!donors` | inheritance: the table against a search |
+| `!own` | looks for properties and links without a bit in `ps3_own.h`, and for each link from both of its ends |
+| `!paths test 300` | 300 ways of creatures; `!paths 0` the engine's search, 2 both |
+| `!rooms test 300` | the ways of 300 sounds; `!rooms 0` the engine's |
+| `!small 0` | small blocks from the C library |
+| `!objects spark 50` | makes and deletes 50 objects and writes how long that took |
+
+`!level 0.001` turns the output down by 60 dB, while `!record name 25` still records at the
+normal level.
 
 To compare the renderers: `!cell 517976656 89 31` goes to a cell chosen by the number
 (`!stand` to a place on the floor, `!visit 3 2` to the third creature), `!clock 0` stops the
@@ -236,58 +363,66 @@ RSX begins when a picture is complete, and the line shows what it really needs.
 
 If no picture is finished for 15 seconds, a thread writes `[watch]` lines: the open
 zones and the calls the engine is in (`ps3/base/ps3_watch.cpp`). After a minute the
-program ends, so that the console does not have to be switched off.
+program ends, so that the console does not have to be switched off. An error that ends the
+engine's thread leaves the same lines, and the program ends at once.
 
-## State (2027-01-01)
+## State (2027-01-02)
 
 **Runs on the console:** all 17 missions load and run at 1920x1080 with sound. Only the
 training mission has really been played there; the others have been visited at nine places
 each. The way from the end of a mission over the debriefing, the briefing and the shop
-into the next one works with the pad alone, and so do quick saving and loading (2-6 s).
+into the next one works with the pad alone, and so do quick saving and loading.
+The hints of the training mission name the buttons of the pad.
 
-Work per frame on the console with all renderers (in brackets: the engine's):
+Work per frame on the console in the measuring build (in brackets: with the engine's own
+drawing):
 
-| Place | PPE | RSX |
-| --- | --- | --- |
-| `MISS1`, start room | 5.3-6.1 ms (10.5) | 3.5-4.2 ms (6.7) |
-| `MISS1`, yard | 4.5 ms (8.2) | 3.3 ms (5.4) |
-| `MISS2`, start | 11.2-12.3 ms (13.6) | 9.3 ms (10.1) |
-
-Drawing now takes 1.9-3.1 ms of the PPE's time (the engine: 7-9 ms): which cells are
-visible 0.5-0.7, objects 0.25-0.5, putting cells and objects in order 0.3, world 0.1-0.2,
-HUD 0.5. The rest is the game itself.
-
-Nine places in every mission (`!stand`, standing for 5 seconds). 122 of the 153 run at 57
-fps or more:
-
-| Mission | fps: median, lowest | PPE: mean, highest | longest frame |
+| Place | PPE: drawing | PPE: everything | RSX |
 | --- | --- | --- | --- |
-| `MISS1` | 60, 56 | 4.4, 6.1 ms | 46 ms |
-| `MISS2` | 60, 55 | 9.2, 12.0 ms | 133 ms |
-| `MISS3` | 60, 51 | 10.0, 19.2 ms | 309 ms |
-| `MISS4` | 60, 55 | 12.7, 18.0 ms | 140 ms |
-| `MISS5` | 60, 58 | 9.5, 14.7 ms | 88 ms |
-| `MISS6` | 60, 59 | 9.2, 13.4 ms | 45 ms |
-| `MISS7` | 60, 58 | 11.2, 15.2 ms | 85 ms |
-| `MISS9` | 60, 53 | 11.0, 18.8 ms | 115 ms |
-| `MISS10` | 60, 58 | 7.7, 9.0 ms | 111 ms |
-| `MISS11` | 60, 57 | 11.7, 14.6 ms | 118 ms |
-| `MISS12` | 60, 55 | 12.7, 16.8 ms | 194 ms |
-| `MISS13` | 59, 56 | 11.3, 16.8 ms | 102 ms |
-| `MISS14` | 60, 56 | 10.7, 17.0 ms | 129 ms |
-| `MISS15` | 60, 51 | 12.6, 19.8 ms | 64 ms |
-| `MISS16` | 46, 27 | 22.5, 36.2 ms | 159 ms |
-| `MISS17` | 60, 46 | 13.7, 21.9 ms | 114 ms |
-| `MISS18` | 59, 50 | 15.3, 20.2 ms | 103 ms |
+| `MISS1`, start room | 1.9 ms (6.3) | 5.0 ms (8.6) | 3.3 ms (5.4) |
+| `MISS1`, yard | 1.5 ms (5.3) | 3.6 ms (7.2) | 2.9 ms (4.8) |
+| `MISS2`, start | 2.6 ms (7.2) | 8.6 ms (11.1) | 6.5 ms (7.8) |
 
-What is missing for 60 fps everywhere is not the renderer:
+Of the 1.9 ms in the start room, 0.7 are for finding out which cells are visible, 0.3 for
+objects, 0.3 for putting cells and objects in order, 0.1 for the world and 0.2 for the HUD.
 
-- **Creatures:** 0.17 ms each per frame for their animation, whether anyone sees them or
-  not. `MISS16` has 70 of them: 12 ms.
-- **Mission scripts:** in `MISS16` the script `HotPlateControl` takes 12 ms for one
-  message and gets one in nearly every frame.
-- **Sounds** are read from the disk and decoded in the game thread when they start. That
-  makes most of the long frames (20-100 ms).
+Nine places in every mission (`!stand`), 2.5 seconds each in the finished game: all 153 run
+at 60 fps. In brackets: before the work on the game's logic and the files, when 122 of them
+reached 57 fps and the slowest 27.
+
+| Mission | fps: median, lowest | PPE: mean, highest | longest frame | memory free |
+| --- | --- | --- | --- | --- |
+| `MISS1` | 60, 60 (60, 56) | 3.2, 4.3 ms (4.4, 6.1) | 7 ms (46) | 83 MB |
+| `MISS2` | 60, 60 (60, 55) | 5.9, 7.2 ms (9.2, 12.0) | 11 ms (133) | 60 MB |
+| `MISS3` | 60, 60 (60, 51) | 4.2, 9.4 ms (10.0, 19.2) | 14 ms (309) | 45 MB |
+| `MISS4` | 60, 60 (60, 55) | 7.4, 10.8 ms (12.7, 18.0) | 20 ms (140) | 62 MB |
+| `MISS5` | 60, 60 (60, 58) | 5.9, 9.0 ms (9.5, 14.7) | 14 ms (88) | 57 MB |
+| `MISS6` | 60, 60 (60, 59) | 5.7, 8.4 ms (9.2, 13.4) | 17 ms (45) | 56 MB |
+| `MISS7` | 60, 60 (60, 58) | 7.3, 9.6 ms (11.2, 15.2) | 13 ms (85) | 55 MB |
+| `MISS9` | 60, 60 (60, 53) | 7.6, 12.8 ms (11.0, 18.8) | 21 ms (115) | 54 MB |
+| `MISS10` | 60, 60 (60, 58) | 5.0, 6.1 ms (7.7, 9.0) | 10 ms (111) | 72 MB |
+| `MISS11` | 60, 60 (60, 57) | 6.7, 8.3 ms (11.7, 14.6) | 13 ms (118) | 66 MB |
+| `MISS12` | 60, 60 (60, 55) | 7.6, 10.2 ms (12.7, 16.8) | 17 ms (194) | 71 MB |
+| `MISS13` | 60, 60 (59, 56) | 7.3, 10.8 ms (11.3, 16.8) | 25 ms (102) | 48 MB |
+| `MISS14` | 60, 60 (60, 56) | 6.7, 10.7 ms (10.7, 17.0) | 14 ms (129) | 68 MB |
+| `MISS15` | 60, 60 (60, 51) | 7.3, 11.1 ms (12.6, 19.8) | 35 ms (64) | 53 MB |
+| `MISS16` | 60, 60 (46, 27) | 10.3, 15.4 ms (22.5, 36.2) | 23 ms (159) | 53 MB |
+| `MISS17` | 60, 60 (60, 46) | 7.7, 11.3 ms (13.7, 21.9) | 26 ms (114) | 46 MB |
+| `MISS18` | 60, 60 (59, 50) | 8.5, 13.5 ms (15.3, 20.2) | 17 ms (103) | 60 MB |
+
+**Longer frames** are rare now, and a single one does not show. Frames of more than 25 ms
+in the measuring build:
+
+- Twelve fights with the sword: none in `MISS2` (24 before, the longest 172 ms), 1 in
+  `MISS13` (34) and 3 in `MISS16` (17).
+- A walk, five places and five fights in each of `MISS6`, 7, 9-12, 14, 15, 17 and 18: 12
+  together, the longest 37 ms. Five of them are in `MISS15`, where a script checks all
+  goals of the mission at once.
+- Each of the 15 tools used twice in `MISS2`: 4, the longest 29 ms.
+
+**Loading and saving** in the finished game (before in brackets): from the begin of
+loading to the first picture 5.1 s in `MISS9` (8.1) and 3.2 s in `MISS1` (4.3), a quick load
+in `MISS9` 4.3 s (9.1). A quick save there stops the game for 0.26 s (1.7).
 
 **Aim assist** (`src/dark/bowaim.h` the arithmetic, `bowaim.cpp` the engine's
 side; settings `bow_aim_assist` 0..2 and `bow_aim_speed`):
@@ -317,13 +452,27 @@ In the emulator one shot was 0.5 ft off (23 ft away, the bow drawn by half, he t
   was hidden from the place they had reached beside it (`cAIPath::UpdateTargetEdge`).
   The sparring partner of the training mission never arrived. The unchanged engine
   does the same on the PC.
+- How far a place is from the edge of a cell was calculated with a height that nobody had
+  set, so the way to a place beside the cells could change by a step
+  (`aipthfnd.cpp`, `CellDistToPoint`).
 - A transparent object switched blending off for everything drawn after it: water was
   opaque when a flame was behind it (`rendobj.cpp`, `rq_render_queue`).
 - A thing with a point as its shape that collided with more surfaces in one frame than the
   engine allows stayed in an endless loop (`phmodsph.cpp`, `CheckTerrainCollision`).
+- Four creatures at most should look and listen in the same frame, but each filled up the
+  budget again before it took from it: 70 in one frame in `MISS16`. Now it is eight, and a
+  group that looks at each other goes on in the next frame (`aibassns.cpp`).
 - A game saved after a start with `quickstart` could not be loaded: the mission loop did
   not know which mission was running (`drkmislp.cpp`, `MissionLoopEnterMission`).
 - In the shop the pad could go to empty places, but not show or buy the things.
+- A creature whose script names no known speed ended the game: the search went on beyond
+  the table of the six speeds (`aiman.cpp`, `AIGetSpeedFromName`). In `MISS15` that
+  happened a few steps from the start. On the PC the memory behind the table is harmless.
+- `build-bounds` has run in `MISS1` to `MISS6` so far and led to four more tables with this
+  kind of error. Each start of a mission wrote a byte 64 KB behind the colours that a change
+  of contrast leaves alone (`cpal.c`), each change of the sound of the surroundings wrote in
+  front of its table (`ambient.c`), and what creatures say (`aisound.cpp`) and their gestures
+  (`aibasbhv.cpp`) were searched beyond the end.
 
 **Behaviour that looks like an error but is the engine's own:** a sword that hits
 the player jerks the head in the direction of the blade (`weapreac.cpp`). If the
@@ -333,8 +482,13 @@ appear on the PC, in the same number.
 
 **Found out on the way**
 
-- A fault on a retail console silently ends only the thread it happens in. There
-  is no crash report.
+- To destroy an `lwmutex` while a thread still waits for a condition that belongs to it
+  never returns. The destructor of a global lock did that at the end of the program: the
+  last picture stood still for 20 seconds. Locks live until the process ends.
+- A fault on a retail console silently ends only the thread it happens in. The system
+  gives no report and takes the thread's stack back. So the engine runs on a stack of our
+  own: `ps3_watch.cpp` notices the end of its thread and logs the calls it finds there
+  (`!crash` tries it out).
 - `lfs`, `lfd`, `stfs` and `stfd` end the thread at an address that is not a
   multiple of 4; integer accesses work everywhere. The emulator hides this.
   `PS3_BUILD=build-align tools/ps3/build.sh thief2` makes a build that prints
@@ -355,7 +509,5 @@ appear on the PC, in the same number.
 
 **Next**
 
-1. Animation of the creatures: on an SPU, and less often for those nobody sees.
-2. Faster mission scripts.
-3. Sounds read ahead by a thread of their own instead of in the game thread.
-4. Loading a level (up to 18 s), brightness, movies.
+1. The list of saved games with the pad.
+2. Brightness, movies.

@@ -1,7 +1,13 @@
 #include <algorithm>
 
+#include <tracy/Tracy.hpp>
+
 #include <zipstrm.h>
 #include <zlib.h>
+
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_unpacked.h>
+#endif
 
 extern "C"
 {
@@ -60,7 +66,8 @@ cZipStream::~cZipStream()
 		GetName(&pName);
 		Warning(("cZipStream: %s deleted without being fully Closed!\n", pName));
 		Free(pName);
-		Free(m_pData);
+		if (!m_fShared)
+			Free(m_pData);
 		m_nOpenCount = 0;
 		m_pData = nullptr;
 	}
@@ -241,14 +248,30 @@ BOOL cZipStream::Open()
 {
 	IStoreStream* pRealStream = nullptr;
 
-	if (m_pInfo->m_nCompressionMethod)
+	if (m_pData)
 	{
-		if (m_pData)
+		++m_nOpenCount;
+		return TRUE;
+	}
+
+#ifdef DARK_PLATFORM_PS3
+	// Files that are not compressed, too: to read one from the disk can take
+	// longer than a frame.
+	if (!m_nOpenCount)
+		if (auto* pUnpacked = Ps3UnpackedFind(m_pMaster->ArchiveNumber(),
+			m_pInfo->m_nHeaderOffset, m_pInfo->m_nUncompressedSize))
 		{
+			m_pData = const_cast<char*>(static_cast<const char*>(pUnpacked));
+			m_fShared = true;
+			m_nLastPos = 0;
 			++m_nOpenCount;
 			return TRUE;
 		}
+#endif
 
+	if (m_pInfo->m_nCompressionMethod)
+	{
+		ZoneScopedN("Unpacking");
 		m_pData = static_cast<char*>(Malloc(m_pInfo->m_nUncompressedSize));
 		if (!m_pData)
 			return FALSE;
@@ -297,18 +320,13 @@ void cZipStream::Close()
 	if (!m_nOpenCount)
 		CriticalMsg("cZipStream closed more than opened");
 
-	if (m_pInfo->m_nCompressionMethod)
+	--m_nOpenCount;
+	if (!m_nOpenCount && m_pData)
 	{
-		--m_nOpenCount;
-		if (!m_nOpenCount)
-		{
+		if (!m_fShared)
 			Free(m_pData);
-			m_pData = nullptr;
-		}
-	}
-	else
-	{
-		--m_nOpenCount;
+		m_pData = nullptr;
+		m_fShared = false;
 	}
 }
 
@@ -379,13 +397,10 @@ long cZipStream::Read(long nNumBytes, char* pBuf)
 	if (nNumBytes > nBytesLeft)
 		nNumBytes = static_cast<long>(m_pInfo->m_nUncompressedSize) - m_nLastPos;
 
-	if (m_pInfo->m_nCompressionMethod)
-	{
-		if (!m_pData)
-			return -1;
-
+	if (m_pData)
 		memmove(pBuf, &m_pData[m_nLastPos], nNumBytes);
-	}
+	else if (m_pInfo->m_nCompressionMethod)
+		return -1;
 	else
 	{
 		auto pRealStream = m_pMaster->ReadyStreamAt(m_pInfo->m_nHeaderOffset);
@@ -408,7 +423,7 @@ long cZipStream::Read(long nNumBytes, char* pBuf)
 
 short cZipStream::Getc()
 {
-	if (m_pInfo->m_nCompressionMethod)
+	if (m_pData || m_pInfo->m_nCompressionMethod)
 	{
 		if (m_pData && m_nOpenCount && m_nLastPos >= 0 &&
 			static_cast<uint32>(m_nLastPos) < m_pInfo->m_nUncompressedSize)

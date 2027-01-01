@@ -134,6 +134,8 @@ bool EqualAsciiNoCase(const std::string &left, const std::string &right)
 namespace osm32
 {
 
+bool g_osmTrace = getenv("DARK_OSM32_TRACE") != 0;
+
 cEnvironment::cEnvironment()
  : m_imports(0),
    m_moduleHandle(0),
@@ -162,7 +164,7 @@ bool cEnvironment::Prepare(cImage *image, cMemory *memory,
    m_moduleHandle = image->LoadedBase();
    for (size_t i = 0; i < m_imports->size(); ++i)
    {
-      if (getenv("DARK_OSM32_TRACE") &&
+      if (osm32::g_osmTrace &&
           !IsSupportedImport((*m_imports)[i]))
          fprintf(stderr, "OSM32 preflight unsupported import %s!%s\n",
                  (*m_imports)[i].module.c_str(),
@@ -242,7 +244,7 @@ bool cEnvironment::InvokeAllocator(unsigned slot, sCpuState *state,
       case 3:
          if (!ReadStackArgument(*state, *memory, 1, &value, error)) return false;
          value2 = m_heap.Alloc(value, error);
-         if (getenv("DARK_OSM32_TRACE"))
+         if (osm32::g_osmTrace)
          {
             uint32_t returnAddress = 0;
             memory->Read32(state->reg[kEsp], &returnAddress, 0);

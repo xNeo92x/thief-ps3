@@ -28,6 +28,11 @@
 
 #include <hshsttem.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_ahead.h>
+#include <storezip.h>
+#endif
+
 #ifndef NO_DB_MEM
 // Must be last header
 #include <memall.h>
@@ -137,6 +142,12 @@ private:
         cResControlTable& m_OwningControlTable;
 
         bool                satisfyingPreload;
+
+#ifdef DARK_PLATFORM_PS3
+        // The part of an archive that is being read for it
+        int archive = -1;
+        uint32 offset = 0, size = 0;
+#endif
     };
 
     ///////////////////////////////////
@@ -154,6 +165,43 @@ private:
 
 static cResARQFulfiller g_ResARQFulfiller;
 static cResMan* g_pResMan;
+
+///////////////////////////////////////
+//
+// The PS3 has no read queue. A thread gets a resource's part of an archive into
+// memory (ps3_ahead.h). Once it is there, locking the resource takes no time
+// worth mentioning, so that still happens in the thread of the game.
+//
+
+#ifdef DARK_PLATFORM_PS3
+static bool FindPlace(IRes* pRes, int* pArchive, uint32* pOffset, uint32* pSize)
+{
+    bool found = false;
+    IStore* pStore = pRes->GetStore();
+    if (auto* pZip = dynamic_cast<cZipSubstorage*>(pStore))
+    {
+        char* pName = nullptr;
+        pRes->GetStreamName(FALSE, &pName);
+        found = pName && pZip->FindPlace(pName, pArchive, pOffset, pSize);
+        Free(pName);
+    }
+    SafeRelease(pStore);
+    return found;
+}
+
+bool ResStreamReady(IRes* pRes)
+{
+    const uint32 kBeginning = 96 * 1024;
+    int archive;
+    uint32 offset, size;
+    if (!FindPlace(pRes, &archive, &offset, &size))
+        return true;
+    if (size > kBeginning)
+        size = kBeginning;
+    Ps3AheadRequest(archive, offset, size, TRUE);
+    return Ps3AheadReady(archive, offset, size) != 0;
+}
+#endif
 
 ///////////////////////////////////////
 
@@ -227,6 +275,10 @@ bool cResARQFulfiller::IsFulfilled(IRes* pRes)
     if (pResRequest && IsAsynchronous())
         // ... get the status
         return pResRequest->pControl->IsFulfilled();
+
+#ifdef DARK_PLATFORM_PS3
+    return Ps3AheadReady(pResRequest->archive, pResRequest->offset, pResRequest->size) != 0;
+#endif
 
     // Otherwise, just promise sucess
     return true;
@@ -473,6 +525,12 @@ bool cResARQFulfiller::QueueRequest(IRes* pRes, int priority,
     // AssertMsg(!pResRequest, "Expected request to be new");
     pResRequest = new sResRequest{ m_Controls, pResourceTypeData, pRes, priority, kind, pBuf, bufSize };
 
+#ifdef DARK_PLATFORM_PS3
+    if (kind == sResRequest::kLock && !pResourceTypeData->m_pData &&
+        FindPlace(pRes, &pResRequest->archive, &pResRequest->offset, &pResRequest->size))
+        Ps3AheadRequest(pResRequest->archive, pResRequest->offset, pResRequest->size, FALSE);
+#endif
+
     // If we're actually operating asynchronously...
     if (IsAsynchronous())
     {
@@ -592,7 +650,7 @@ int cResManARQ::Preload(IRes* pRes)
 
 int cResManARQ::IsFulfilled(IRes* pRes)
 {
-    return g_ResARQFulfiller.Preload(pRes);
+    return g_ResARQFulfiller.IsFulfilled(pRes);
 }
 
 HRESULT cResManARQ::Kill(IRes* pRes)

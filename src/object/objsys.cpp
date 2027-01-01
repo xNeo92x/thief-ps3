@@ -4,6 +4,7 @@
 */
 
 // $Header: r:/t2repos/thief2/src/object/objsys.cpp,v 1.91 2000/03/07 19:57:45 toml Exp $
+#include <tracy/Tracy.hpp>
 #include <appagg.h>
 #include <algorithm>
 #include <constrid.h>
@@ -329,8 +330,39 @@ STDMETHODIMP cObjectSystem::Reset()
 // Create/Destroy
 //
 
+#ifdef DARK_PLATFORM_PS3
+// The place of every object in the list of all objects: remove_obj() would go
+// through the whole list, thousands of objects, to find it.
+static cDynArray<cObjList::cNode*> s_ActiveNodes;
+
+static void RememberActiveNode(cObjList& list, ObjID obj)
+{
+   const int size = s_ActiveNodes.Size();
+   if (obj >= size)
+   {
+      s_ActiveNodes.SetSize(obj + 1024);
+      for (int i = size; i < s_ActiveNodes.Size(); i++)
+         s_ActiveNodes[i] = NULL;
+   }
+   s_ActiveNodes[obj] = list.GetLast();
+}
+
+static BOOL DeleteActiveNode(cObjList& list, ObjID obj)
+{
+   cObjList::cNode* node = obj < s_ActiveNodes.Size() ? s_ActiveNodes[obj] : NULL;
+   if (!node)
+      return FALSE;
+   s_ActiveNodes[obj] = NULL;
+   list.Delete(*node);
+   return TRUE;
+}
+#endif
+
 void cObjectSystem::build_obj_lists(void)
 {
+#ifdef DARK_PLATFORM_PS3
+   s_ActiveNodes.SetSize(0);
+#endif
    mActiveObjs.DestroyAll();
    mFreeObjs.DestroyAll();
    TopObj = 0; 
@@ -350,6 +382,9 @@ void cObjectSystem::build_obj_lists(void)
       if (ObjExists(i))
       {
          mActiveObjs.Append(i);
+#ifdef DARK_PLATFORM_PS3
+         RememberActiveNode(mActiveObjs, i);
+#endif
          gObjCount++;
       }
       else
@@ -405,6 +440,9 @@ ObjID cObjectSystem::get_next_obj(eObjConcreteness concrete)
       }
       LGALLOC_AUTO_CREDIT();
       mActiveObjs.Append(retval);
+#ifdef DARK_PLATFORM_PS3
+      RememberActiveNode(mActiveObjs, retval);
+#endif
    }
    BaseActiveElem(retval) |= BaseActiveMask(retval);
 
@@ -417,6 +455,12 @@ ObjID cObjectSystem::get_next_obj(eObjConcreteness concrete)
 
 STDMETHODIMP_(ObjID) cObjectSystem::BeginCreate(ObjID exemplar, eObjConcreteness concrete)
 {
+   ZoneScopedN("Object: begin to create");
+#ifdef PS3_PROFILE
+   const char* typeName = GetName(exemplar);
+   ZoneScopedN("Object type");
+   ZoneName(typeName ? typeName : "?", typeName ? strlen(typeName) : 1);
+#endif
    PushTimer();
    StartTimer();
 
@@ -477,6 +521,7 @@ STDMETHODIMP_(ObjID) cObjectSystem::BeginCreate(ObjID exemplar, eObjConcreteness
 
 STDMETHODIMP cObjectSystem::EndCreate(ObjID obj)
 {
+   ZoneScopedN("Object: end to create");
    HRESULT retval = S_FALSE;
 
    StartTimer();
@@ -569,6 +614,7 @@ STDMETHODIMP cObjectSystem::Destroy(ObjID id)
 
 void cObjectSystem::remove_obj(ObjID id)
 {
+   ZoneScopedN("Object: delete");
 #ifdef NEW_NETWORK_ENABLED
    ObjNet->StartDestroy(id);
 #endif
@@ -585,6 +631,9 @@ void cObjectSystem::remove_obj(ObjID id)
       // @OPTIMIZE: Perhaps a binary tree or hashtable is in order.
       //            this would help scalability as well as speed.
       cObjList::cIter iter;
+#ifdef DARK_PLATFORM_PS3
+      if (!DeleteActiveNode(mActiveObjs, id))
+#endif
       for (iter = mActiveObjs.Iter(); !iter.Done(); iter.Next())
          if (iter.Value() == id)
          {
@@ -886,6 +935,9 @@ STDMETHODIMP cObjectSystem::DatabaseNotify(eObjNotifyMsg msg, ObjNotifyData raw)
       {
          mActiveObjs.DestroyAll();
          mFreeObjs.DestroyAll();
+#ifdef DARK_PLATFORM_PS3
+         s_ActiveNodes.SetSize(0);
+#endif
          ClearObjMappingTable();
          memset(BaseActiveArray,0,ARRAY_SIZE());
          gObjCount = 0;
@@ -940,15 +992,25 @@ STDMETHODIMP cObjectSystem::DatabaseNotify(eObjNotifyMsg msg, ObjNotifyData raw)
    // the root archetype is correctly set up.
    if (NOTIFY_MSG(msg) == kObjNotifyDefault)
       TraitMan->Notify(msg,raw);
-   LinkMan->Notify(msg,raw);
-   PropMan->Notify(msg,raw);
+   {
+      ZoneScopedN("All links");
+      LinkMan->Notify(msg,raw);
+   }
+   {
+      ZoneScopedN("All properties");
+      PropMan->Notify(msg,raw);
+   }
    if (NOTIFY_MSG(msg) != kObjNotifyDefault)
+   {
+      ZoneScopedN("All traits");
       TraitMan->Notify(msg,raw);
+   }
 
    switch (NOTIFY_MSG(msg))
    {
       case kObjNotifyPostLoad:
       {
+         ZoneScopedN("All objects");
          eObjPartition part = NOTIFY_PARTITION(msg);
          send_post_load(part);
          if (part == 0)
@@ -1110,16 +1172,23 @@ void cObjectSystem::notify_obj(ObjID obj, ulong msg)
       TraitMan->Notify(msg,(ObjNotifyData)(intptr_t)obj);
    }
 
+   {
+   ZoneScopedN("Object: listeners");
    for (int i = 0; i < mListeners.Size(); i++)
    {
       sObjListenerDesc& listen = mListeners[i];
       if (listen.func)
          listen.func(obj,msg,listen.data);
    }
+   }
 
    if (!forward)
    {
-      PropMan->Notify(msg,(ObjNotifyData)(intptr_t)obj);
+      {
+         ZoneScopedN("Object: delete properties");
+         PropMan->Notify(msg,(ObjNotifyData)(intptr_t)obj);
+      }
+      ZoneScopedN("Object: delete links");
       LinkMan->Notify(msg,(ObjNotifyData)(intptr_t)obj);
       TraitMan->Notify(msg,(ObjNotifyData)(intptr_t)obj);
    }

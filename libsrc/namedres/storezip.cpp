@@ -4,6 +4,11 @@
 #include <filespec.h>
 #include <zipstrm.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_ahead.h>
+#include <ps3_files.h>
+#endif
+
 ///////////////////////////////////////////////////////////////////////////////
 //
 // CLASS: cZipSubstorage
@@ -805,3 +810,34 @@ ulong cZipStorage::LastModified()
 {
 	return m_pZipStream->LastModified();
 }
+
+///////////////////////////////////////
+
+#ifdef DARK_PLATFORM_PS3
+bool cZipSubstorage::FindPlace(const char* pName, int* pArchive, uint32* pOffset, uint32* pSize)
+{
+	auto* pStream = static_cast<cNamedZipStream*>(m_pStreamTable->Search(pName));
+	if (!pStream)
+		return false;
+
+	*pArchive = m_pZipStorage->ArchiveNumber();
+	*pOffset = pStream->m_nHeaderOffset;
+	// With the header and the name before the data
+	*pSize = pStream->m_nCompressedSize + sizeof(sLocalFileHeader) + 64;
+	return *pArchive >= 0;
+}
+
+int cZipStorage::ArchiveNumber()
+{
+	if (m_nArchive == kArchiveUnknown)
+	{
+		char* pName = nullptr;
+		m_pZipStream->GetName(&pName);
+		char path[1024];
+		const auto state = Ps3FilesResolve(pName, path, sizeof(path));
+		Free(pName);
+		m_nArchive = state == kPs3FileExists ? Ps3AheadFile(path) : -1;
+	}
+	return m_nArchive;
+}
+#endif

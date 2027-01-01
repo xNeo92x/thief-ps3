@@ -6,9 +6,11 @@
 #include <lg.h>
 #include <mixerlck.h>
 
+#include <sndplatform.h>
 #include "ps3_sound.h"
 
 #include <platform_services.h>
+#include <tracy/Tracy.hpp>
 #include <ps3_base.h>
 #include <sound_out.h>
 
@@ -196,6 +198,8 @@ bool Ps3SoundCommand(const char *command, const char *arguments)
       s_trace = atoi(arguments) != 0;
    else if (!strcmp(command, "mute"))
       sound::SetLevel(atoi(arguments) ? 0.0f : 1.0f);
+   else if (!strcmp(command, "level")) // 0.001: a recording that nobody hears
+      sound::SetLevel((float)atof(arguments));
    else if (!strcmp(command, "record"))
    {
       float seconds = 10.0f;
@@ -288,9 +292,19 @@ STDMETHODIMP_(ISndSample *) cPs3SndMixer::CreateRawSample(eSndSampleCreateFlagSe
 
 STDMETHODIMP_(void) cPs3SndMixer::Update(void)
 {
-   RefreshSamples(); // the listener has moved
-   cSndMixer::Update();
-   sound::Collect();
+   {
+      ZoneScopedN("Sound: listener");
+      RefreshSamples(); // the listener has moved
+   }
+   {
+      ZoneScopedN("Sound: samples");
+      SndRunTimers(); // the faders
+      cSndMixer::Update();
+   }
+   {
+      ZoneScopedN("Sound: collect");
+      sound::Collect();
+   }
    SaveRecording();
 #ifdef WARN_ON
    const uint64_t now = Ps3Ticks();
@@ -643,6 +657,7 @@ void cPs3SndSample::Fill(void)
    const uint32 available = AvailToWrite();
    if (!fnFillCB || !available)
       return;
+   ZoneScopedN("Sound: fill");
    fnFillCB(this, mpFillCBData, available);
    ClearFlags(kSndFlagResyncNeeded); // the source knows the position now
 }

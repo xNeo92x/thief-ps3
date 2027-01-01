@@ -7,8 +7,6 @@
 namespace
 {
 
-const uint32_t kStackBase = 0x70000000;
-const uint32_t kStackSize = 0x00100000;
 const uint32_t kStop = 0xffff0000;
 
 bool Fail(std::string *error, const char *message)

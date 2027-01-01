@@ -4,6 +4,8 @@
 #define __OSM32CPU_H
 
 #include <cstdint>
+#include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -30,6 +32,26 @@ enum eMemoryAccess
    kMemExecute = 4
 };
 
+// The scripts' stack.
+const uint32_t kStackBase = 0x70000000;
+const uint32_t kStackSize = 0x00100000;
+
+// Numbers in guest memory are little-endian and may be unaligned.
+typedef uint32_t __attribute__((aligned(1), may_alias)) tGuest32;
+typedef uint16_t __attribute__((aligned(1), may_alias)) tGuest16;
+
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+inline uint32_t Get32(const uint8_t *p) { return __builtin_bswap32(*reinterpret_cast<const tGuest32 *>(p)); }
+inline uint16_t Get16(const uint8_t *p) { return __builtin_bswap16(*reinterpret_cast<const tGuest16 *>(p)); }
+inline void Put32(uint8_t *p, uint32_t value) { *reinterpret_cast<tGuest32 *>(p) = __builtin_bswap32(value); }
+inline void Put16(uint8_t *p, uint16_t value) { *reinterpret_cast<tGuest16 *>(p) = __builtin_bswap16(value); }
+#else
+inline uint32_t Get32(const uint8_t *p) { return *reinterpret_cast<const tGuest32 *>(p); }
+inline uint16_t Get16(const uint8_t *p) { return *reinterpret_cast<const tGuest16 *>(p); }
+inline void Put32(uint8_t *p, uint32_t value) { *reinterpret_cast<tGuest32 *>(p) = value; }
+inline void Put16(uint8_t *p, uint16_t value) { *reinterpret_cast<tGuest16 *>(p) = value; }
+#endif
+
 struct sCpuState
 {
    uint32_t reg[kRegisterCount];
@@ -43,9 +65,31 @@ struct sCpuState
    sCpuState();
 };
 
+// Guest memory. There is one region at most in each 256 MB of the address
+// space, so that the upper four bits of an address find it.
 class cMemory
 {
 public:
+   struct sSlot
+   {
+      uint8_t *bytes;
+      uint32_t base;
+      uint32_t last; // the highest offset of four bytes
+   };
+
+   struct sWrite
+   {
+      uint8_t *bytes;
+      unsigned size;
+      uint8_t before[8];
+      uint8_t after[8];
+   };
+   typedef std::vector<sWrite> tLog;
+
+   cMemory();
+   cMemory(cMemory &&) = default;
+   cMemory &operator=(cMemory &&) = default;
+
    bool Map(uint32_t base, uint32_t size, unsigned access, std::string *error);
    // Enlarges the region that starts at base to size bytes.
    bool Grow(uint32_t base, uint32_t size, std::string *error);
@@ -63,18 +107,43 @@ public:
    bool Write64(uint32_t address, uint64_t value, std::string *error);
    bool Fetch8(uint32_t address, uint8_t *value, std::string *error) const;
 
+   // Where size bytes at a guest address are, 0 if they don't exist or don't
+   // allow this access.
+   uint8_t *Place(uint32_t address, size_t size, unsigned access) const
+   {
+      const unsigned index = address >> 28;
+      const uint32_t offset = address - m_slots[index].base;
+      const sRegion &region = m_regions[index];
+      if (offset >= region.size || size > region.size - offset ||
+          (region.access & access) != access)
+         return 0;
+      return m_slots[index].bytes + offset;
+   }
+
+   // The whole region around an address.
+   bool GetRegion(uint32_t address, unsigned access, const uint8_t **bytes,
+                  uint32_t *base, uint32_t *size) const;
+
+   // By the upper four bits of the address.
+   const sSlot *Slots() const { return m_slots; }
+
+   // Writes are noted here until this is called with 0.
+   void SetLog(tLog *log) { m_log = log; }
+
 private:
    struct sRegion
    {
-      uint32_t base;
-      uint64_t end;
+      uint32_t size;
       unsigned access;
       std::vector<uint8_t> bytes;
    };
 
-   const sRegion *Find(uint32_t address, size_t size, unsigned access) const;
-   sRegion *Find(uint32_t address, size_t size, unsigned access);
-   std::vector<sRegion> m_regions;
+   void SetSlot(unsigned index, uint32_t base);
+   uint8_t *PlaceWrite(uint32_t address, size_t size);
+
+   sSlot m_slots[16];
+   sRegion m_regions[16];
+   tLog *m_log;
 };
 
 class iHostCalls
@@ -85,6 +154,8 @@ public:
    virtual bool Invoke(uint32_t address, sCpuState *state, cMemory *memory,
                        std::string *error) = 0;
 };
+
+class cCore;
 
 class cCpu
 {
@@ -97,6 +168,8 @@ public:
    };
 
    cCpu();
+   ~cCpu();
+   cCpu &operator=(cCpu &&other);
 
    cMemory &Memory() { return m_memory; }
    const cMemory &Memory() const { return m_memory; }
@@ -106,6 +179,7 @@ public:
 
    bool Push32(uint32_t value, std::string *error);
    bool Pop32(uint32_t *value, std::string *error);
+   // One instruction, decoded and run.
    bool Step(std::string *error);
    eRunResult Run(uint32_t stopAddress, uint64_t instructionLimit,
                   std::string *error);
@@ -158,10 +232,12 @@ private:
    void SetIncFlags(uint32_t before, uint32_t result);
    void SetDecFlags(uint32_t before, uint32_t result);
    bool Condition(unsigned condition) const;
+   void AddContext(uint32_t instructionAddress, std::string *error) const;
 
    cMemory m_memory;
    sCpuState m_state;
    iHostCalls *m_host;
+   std::unique_ptr<cCore> m_core; // the same instructions, decoded beforehand
 };
 
 } // namespace osm32

@@ -119,6 +119,12 @@ EXTERN bool mp_init(int max_motions);
 // default is used.
 EXTERN void mp_set_capture_callbacks(mps_component_xlat_callback_func xfunc,mps_component_rot_callback_func rfunc,mps_root_rot_callback_func bfunc);
 
+// Gets the translation, the root rotation and all joints of a whole frame at
+// once. FALSE: the callbacks above have to do it, component by component.
+typedef bool (*mps_frame_callback_func)(multiped * mp, mps_motion * m, int frame,
+                                        quat * rot, mxs_vector * xlat);
+EXTERN void mp_set_frame_callback(mps_frame_callback_func func);
+
 EXTERN void mp_set_rot_filter_callback(mps_rot_filter_callback rffunc);
 
 // XXX this should really go somewhere else

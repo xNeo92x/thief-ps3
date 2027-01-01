@@ -23,6 +23,9 @@
 #include <aipthloc.h>
 #include <aiutils.h>
 #include <aiwr.h>
+#ifdef __PS3__
+#include <ps3_paths.h>
+#endif
 #include <memall.h>
 #include <dbmem.h>   // must be last header!
 
@@ -384,8 +387,19 @@ tAIPathCellID __fastcall AIFindClosestCell(const mxs_vector & origLoc,
       g_pAIRoomDB->MarkRoomCells(pRoom->GetRoomID());
    }
 
+#ifdef __PS3__
+   if (g_ps3Paths == kPs3PathsNew)
+      closestCell = Ps3FindCloseCell(location);
+   else
+#endif
+   {
    AIFindCloseCells(location);
    closestCell = AIFindClosestOfCloseCells(location);
+   }
+#ifdef __PS3__
+   if (g_ps3Paths == kPs3PathsCompare)
+      Ps3CheckCell(closestCell, Ps3FindCloseCell(location), location);
+#endif
 
    if (closestCell)
    {
@@ -409,7 +423,16 @@ tAIPathCellID __fastcall AIFindClosestCell(const mxs_vector & origLoc,
    // Ok.  We either don't have a hintCell, or the hintCell didn't provide us
    // anything useful.  So, now, let's do an exhaustive search, trying to find
    // the highest cell that the location is within the xyplane of.
+#ifdef __PS3__
+   if (g_ps3Paths == kPs3PathsNew)
+      closestCell = Ps3FindCellBelow(location);
+   else
+#endif
    closestCell = AIFindClosestCellExhaustive(location);
+#ifdef __PS3__
+   if (g_ps3Paths == kPs3PathsCompare)
+      Ps3CheckCell(closestCell, Ps3FindCellBelow(location), location);
+#endif
 
 #ifdef FCC_TIMING
    }

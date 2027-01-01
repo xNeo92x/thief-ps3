@@ -214,6 +214,9 @@ inline cPlayerSoundList *cPropSnd::GeneratePlayerSoundList(int handle)
 inline void cPropSnd::ClearBlockingFactors()
 {
    m_SoundBlockingTable.Clear();
+#ifdef DARK_PLATFORM_PS3
+   Ps3RoomsForget();
+#endif
 }
 
 ////////////////////////////////////////////////////////////////////////////////

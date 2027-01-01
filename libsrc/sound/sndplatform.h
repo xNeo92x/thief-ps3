@@ -8,3 +8,6 @@ uint32 SndTimeMs(void);
 uint32 SndStartPeriodicTimer(uint32 periodMs, SndTimerCallback callback, void *user);
 void SndStopPeriodicTimer(uint32 timerId, uint32 periodMs);
 void SndPrioritizeStreamingThread(void);
+#ifdef DARK_PLATFORM_PS3
+void SndRunTimers(void);
+#endif

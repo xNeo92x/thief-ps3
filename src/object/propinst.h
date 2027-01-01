@@ -123,6 +123,16 @@ public:
 #define PROP_TIMER_RESTART_STATS_IDX(s,i) prop_timer__.Restart((ulong*)&(s).time[i])
 
 
+#elif defined(DARK_PLATFORM_PS3) && defined(PS3_PROFILE)
+
+// "!zones" prints them for all properties together.
+#include <ps3_profile.h>
+extern sPs3Counter g_Ps3PropCounters[];
+
+#define PROP_TIMER_STATS_IDX(s,i) cPs3CountScope prop_timer__(g_Ps3PropCounters[i])
+#define PROP_TIMER_STOP() prop_timer__.Stop()
+#define PROP_TIMER_START() prop_timer__.Start()
+
 #else // !PROPERTY_TIME
 
 #define PROP_TIMER_ULONG_PTR(x)

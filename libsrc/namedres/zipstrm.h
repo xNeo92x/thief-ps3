@@ -13,6 +13,7 @@ class cNamedZipStream : public cNamedStream
 {
 public:
 	friend cZipStream;
+	friend cZipSubstorage;
 
 	cNamedZipStream(const char* pName, uint32 nCompressedSize, uint32 nUncompressedSize, uint32 nHeaderOffset, uint16 nCompressionMethod);
 
@@ -50,4 +51,5 @@ private:
 	 long m_nLastPos;
 	 char* m_pData;
 	 int m_nOpenCount;
+	 bool m_fShared = false; // the data belong to ps3_unpacked.h
 };

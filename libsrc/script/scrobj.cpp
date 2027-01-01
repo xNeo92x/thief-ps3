@@ -9,10 +9,12 @@
 //
 //
 
+#include <tracy/Tracy.hpp>
 #include <lg.h>
 #include <scrobj.h>
 #include <scrptman.h>
 #include <osm_emu/osm32mod.h>
+#include <osm_emu/osm32env.h>
 #include <cfgdbg.h>
 
 #include <allocapi.h>
@@ -42,6 +44,7 @@ PERSIST_IMPLEMENT_PERSISTENT(sScrDatum)
 
 HRESULT cScrObj::Connect()
 {
+   ZoneScopedN("Script instances");
    HRESULT               result = S_OK;
    const sScrClassDesc * pDesc;
    cScrScriptInfo *      pInfo = GetFirst();
@@ -57,7 +60,7 @@ HRESULT cScrObj::Connect()
                                              &handled);
          if (!handled && pDesc->pfnFactory)
          {
-            if (getenv("DARK_OSM32_TRACE"))
+            if (osm32::g_osmTrace)
             {
                fprintf(stderr, "Script create %s object=%d module=%s\n",
                        (const char *)pInfo->className, m_ObjId,
@@ -323,6 +326,26 @@ int cScrObjsTable::CountUninitializedAll()
    }
    return rv;
 }
+
+///////////////////////////////////////
+
+#ifdef DARK_PLATFORM_PS3
+void cScrObjsTable::CountScripts(int *objects, int *scripts, int *notBegun)
+{
+   tHashSetHandle iter;
+   *objects = *scripts = *notBegun = 0;
+   for (cScrObj *pScrObj = GetFirst(iter); pScrObj; pScrObj = GetNext(iter))
+   {
+      ++*objects;
+      for (cScrScriptInfo *pInfo = pScrObj->GetFirst(); pInfo; pInfo = pInfo->GetNext())
+         if (pInfo->pScript)
+         {
+            ++*scripts;
+            *notBegun += !(pInfo->flags & kSIF_SentBegin);
+         }
+   }
+}
+#endif
 
 ///////////////////////////////////////
 

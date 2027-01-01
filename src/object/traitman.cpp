@@ -4,6 +4,7 @@
 */
 
 // $Header: r:/t2repos/thief2/src/object/traitman.cpp,v 1.35 1999/05/19 16:06:08 mahk Exp $
+#include <tracy/Tracy.hpp>
 #include <appagg.h>
 #include <allocapi.h>
 
@@ -43,6 +44,10 @@
 #include <propface.h>
 
 #include <dlistsim.h>
+
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_donors.h>
+#endif
 
 // Must be last header
 #include <dbmem.h>
@@ -213,6 +218,9 @@ STDMETHODIMP cTraitManager::AddObject(ObjID obj, ObjID archetype)
 STDMETHODIMP cTraitManager::RemoveObject(ObjID obj)
 {
    Cache->Flush(obj,FLUSH_ALL_TRAITS);
+#ifdef DARK_PLATFORM_PS3
+   Ps3OwnersForget(obj,kPs3AllTraits);
+#endif
    return S_OK;
 }
 
@@ -409,6 +417,9 @@ STDMETHODIMP cTraitManager::RemoveObjMetaPropertyPrioritized(ObjID obj, ObjID me
    MetaProps->Remove(id);
 
    // blow out the donor cache
+#ifdef DARK_PLATFORM_PS3
+   Ps3OwnersForget(obj,kPs3AllTraits);
+#endif
    Cache->Flush(obj,FLUSH_ALL_TRAITS); 
    IObjectQuery* oquery = Query(obj,kTraitQueryAllDescendents); 
    Cache->FlushObjSet(oquery,FLUSH_ALL_TRAITS); 
@@ -583,11 +594,18 @@ STDMETHODIMP cTraitManager::Listen(HierarchyListenFunc func, HierarchyListenerDa
 
 void cTraitManager::SendListenMessage(int kind, ObjID obj, ObjID donor)
 {
+   ZoneScopedN("Inheritance change");
    // First, blow out the donor cache
+   {
+   ZoneScopedN("Inheritance: flush cache");
+#ifdef DARK_PLATFORM_PS3
+   Ps3OwnersForget(obj,kPs3AllTraits);
+#endif
    Cache->Flush(obj,FLUSH_ALL_TRAITS); 
    IObjectQuery* query = Query(obj,kTraitQueryAllDescendents); 
    Cache->FlushObjSet(query,FLUSH_ALL_TRAITS); 
    SafeRelease(query); 
+   }
 
    // Now you can send your messages
 

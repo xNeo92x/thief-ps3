@@ -5,6 +5,7 @@
 
 // $Header: r:/t2repos/thief2/src/motion/crattach.cpp,v 1.30 1999/12/09 20:15:23 BODISAFA Exp $
 
+#include <tracy/Tracy.hpp>
 #include <lg.h>
 #include <comtools.h>
 #include <appagg.h>
@@ -238,6 +239,7 @@ void CreatureDetachAllItems(ObjID creature)
 
 void CreatureAttachmentsPhysUpdate(ObjID creature)
 {
+   ZoneScopedN("Creature attachments physics");
    cCreature *pCreature;
 
    if(creature==OBJ_NULL || (NULL==(pCreature=CreatureFromObj(creature))) )
@@ -324,6 +326,7 @@ void CreatureAttachmentsPhysUpdate(ObjID creature)
 // update object positions of all attached objects
 EXTERN void CreatureAttachmentsPosUpdate(ObjID creature)
 {
+   ZoneScopedN("Creature attachments");
    IMesh *pMesh;
 
    if(NULL==(pMesh=CreatureGetMeshInterface(creature)))

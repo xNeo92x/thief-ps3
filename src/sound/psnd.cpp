@@ -232,6 +232,11 @@ int cPropSnd::GenerateSoundHandle(int handle, ObjID objID, ObjID schemaID, const
 
    // Do the propagation
    m_PropAgent.SetFunctions(m_SoundInstance);
+#ifdef DARK_PLATFORM_PS3
+   if (g_ps3Rooms)
+      m_PropAgent.PropagateSound(ObjPosGet(objID)->loc.vec, start_room, m_SoundInstance->Reach());
+   else
+#endif
    m_PropAgent.PropagateBF(ObjPosGet(objID)->loc.vec, g_pRooms->GetObjRoom(objID));
 
    // A configured no-sound run and a mixer whose platform backend failed to
@@ -422,6 +427,11 @@ int cPropSnd::GenerateSoundHandle(int handle, mxs_vector &vec, ObjID src_obj, Ob
 
    // Do the propagation
    m_PropAgent.SetFunctions(m_SoundInstance);
+#ifdef DARK_PLATFORM_PS3
+   if (g_ps3Rooms)
+      m_PropAgent.PropagateSound(vec, start_room, m_SoundInstance->Reach());
+   else
+#endif
    m_PropAgent.PropagateBF(vec, start_room);
 
    if ((flags & kGSF_WantHandle) && !m_NoSound && SFXActive())
@@ -780,6 +790,9 @@ void cPropSnd::SetBlockingFactor(short roomID1, short roomID2, mxs_real factor, 
 
    key = roomID2 << 16 | roomID1;
    m_SoundBlockingTable.Set(key, factor);
+#ifdef DARK_PLATFORM_PS3
+   Ps3RoomsBlock(roomID1, roomID2, factor);
+#endif
 }
 
 ////////////////////////////////////////
@@ -796,6 +809,9 @@ void cPropSnd::RemoveBlockingFactor(short roomID1, short roomID2, BOOL blockAdja
 
    key = roomID2 << 16 | roomID1;
    m_SoundBlockingTable.Delete(key);
+#ifdef DARK_PLATFORM_PS3
+   Ps3RoomsBlock(roomID1, roomID2, 0.0f);
+#endif
 }
 
 ////////////////////////////////////////

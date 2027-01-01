@@ -35,7 +35,9 @@
 cRoomPropAgent::cRoomPropAgent()
  : m_Funcs(NULL)
 {
-
+#ifdef DARK_PLATFORM_PS3
+   m_NumReached = -1;
+#endif
 }
 
 ////////////////////////////////////////
@@ -86,6 +88,9 @@ void cRoomPropAgent::PropagateBF(const mxs_vector &startPos, const cRoom *startR
 
    // Blast the room info array
    memset(m_BFRoomInfo, 0, sizeof(cBFRoomInfo) * MAX_BF_ROOMS);
+#ifdef DARK_PLATFORM_PS3
+   m_NumReached = -1;
+#endif
 
    // Add the starting room to the list and tables
    active_room_head = active_room_tail = active_room_ptr = startRoom->GetRoomID();

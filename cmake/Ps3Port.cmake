@@ -19,7 +19,7 @@ if(PS3_MESSAGES)
   add_compile_definitions(WARN_ON)
 endif()
 
-# Prints every place that uses an unaligned pointer (ps3/base/ps3_align.cpp).
+# Prints every place that uses an unaligned pointer (ps3/base/ps3_checks.cpp).
 # For a build of its own: PS3_BUILD=build-align tools/ps3/build.sh thief2
 option(PS3_CHECK_ALIGNMENT "Find unaligned accesses" OFF)
 if(PS3_CHECK_ALIGNMENT)
@@ -30,13 +30,23 @@ if(PS3_CHECK_ALIGNMENT)
   add_link_options(-Wl,--unresolved-symbols=ignore-all)
 endif()
 
+# Prints every place that reads or writes beyond the end of an array, or shifts by too
+# many bits (ps3/base/ps3_checks.cpp).
+# For a build of its own: PS3_BUILD=build-bounds tools/ps3/build.sh thief2
+option(PS3_CHECK_BOUNDS "Find accesses beyond arrays" OFF)
+if(PS3_CHECK_BOUNDS)
+  add_compile_options(-fsanitize=bounds,shift-exponent -g -mminimal-toc)
+endif()
+
 # Memory that is never freed: "!leaks" on the console (ps3/base/ps3_leaks.c).
 # For a build of its own: PS3_BUILD=build-leaks tools/ps3/build.sh thief2
 option(PS3_FIND_LEAKS "Remember who allocates memory" OFF)
 if(PS3_FIND_LEAKS)
   add_compile_definitions(PS3_FIND_LEAKS)
-  add_link_options(LINKER:--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=memalign,--wrap=free)
 endif()
+
+# Small blocks for the engine: ps3/base/ps3_small.cpp
+add_link_options(LINKER:--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=memalign,--wrap=free)
 
 # How long the parts of a frame take: "!zones" on the console
 # (ps3/base/ps3_profile.h).

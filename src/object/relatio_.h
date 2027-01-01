@@ -151,6 +151,9 @@ private:
    cLinkQueryDatabaseSet DB;
    ILinkStore* Store;
    ILinkDataStore* DataStore;
+#ifdef DARK_PLATFORM_PS3
+   uint64_t Entered = 0; // the links the databases have got after loading, as one number
+#endif
 
    static tNetMsgHandlerID gmNetMsgHandlerID; // handler ID included at top of network messages
 

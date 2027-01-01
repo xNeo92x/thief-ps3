@@ -37,8 +37,9 @@ class cMetaPropLinks: public MetaPropLinks
 {
 
 public: 
-   void AddLink(const sMetaPropLink& link); 
-   void RemoveLink(const sMetaPropLink& link); 
+   // TRUE: the list is another one now.
+   BOOL AddLink(const sMetaPropLink& link); 
+   BOOL RemoveLink(const sMetaPropLink& link); 
 
 }; 
 

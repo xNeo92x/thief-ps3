@@ -21,8 +21,13 @@ typedef IRes *MotDataHandle;
 
 EXTERN MotDataHandle *motDataHandles;
 
+// The data of the locked motions. They stay where they are until the motion
+// is unlocked; the others have NULL.
+EXTERN const MotDataCTable **motDataTables;
+
 #define MotDmngeIsLocked(mot_num) (motDataHandles[mot_num]!=NULL)
 #define MotDmngeHandle(mot_num) (motDataHandles[mot_num])
+#define MotDmngeTable(mot_num) (motDataTables[mot_num])
 
 
 #endif

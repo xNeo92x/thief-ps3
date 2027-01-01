@@ -91,6 +91,7 @@ public:
    void   RemoveAllWatchElements(int handle);
 
    void   GetObjList(const ObjID **objList, int *size, int handle = kAllObjWatchHandle) const;
+   const cDynArrayObj &GetWatchList(int handle) const { return m_WatchList[handle]; }
 
    /////////////////
    //

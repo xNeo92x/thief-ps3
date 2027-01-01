@@ -11,6 +11,11 @@
 #include <traitln_.h>
 #include <propface.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <objquery.h>
+#include <ps3_donors.h>
+#endif
+
 // Must be last header
 #include <dbmem.h>
 
@@ -48,6 +53,11 @@ STDMETHODIMP_(IObjectQuery*) cTraitManager::Query(ObjID obj, eTraitQueryType typ
 {
    if (type & kTraitQueryTransitive)
    {
+#ifdef DARK_PLATFORM_PS3
+      // True for nearly every object in the world.
+      if (type == kTraitQueryAllDescendents && !Ps3Heredity(obj).heirs)
+         return CreateEmptyObjectQuery();
+#endif
       IObjectQuery* query = new cClosureQuery(obj,type & ~kTraitQueryTransitive,this);
 
       // Some query types skip the first object (that being the argument)

@@ -15,6 +15,7 @@
 //#define FSP_TIMING
 
 #include <lg.h>
+#include <tracy/Tracy.hpp>
 #include <r3d.h>
 #include <2d.h>
 
@@ -57,6 +58,11 @@
 #include <psndinst.h>
 
 #include <aiapi.h>
+#ifdef DARK_PLATFORM_PS3
+#include <aisndtyp.h>
+#include <aiprutil.h>
+#include <aiprops.h>
+#endif
 
 #include <roomprop.h>
 
@@ -143,6 +149,12 @@ void cPropSndInst::Init(int handle, ObjID objID, const mxs_vector &loc, ObjID sc
 
    m_attenFactor = atten_factor;
 
+#ifdef DARK_PLATFORM_PS3
+   m_pNotice = AIGetSoundType(schemaID);
+   if (m_pNotice && !m_pNotice->type && !m_pNotice->szSignal[0])
+      m_pNotice = NULL;
+#endif
+
 #ifndef SHIP
    m_SoundSpew       = config_is_defined("SoundSpew");
    m_SoundGhostSpew  = config_is_defined("SoundGhostSpew");
@@ -194,6 +206,26 @@ void cPropSndInst::Init(int handle, ObjID objID, const mxs_vector &loc, ObjID sc
 
 ////////////////////////////////////////
 
+#ifdef DARK_PLATFORM_PS3
+BOOL cPropSndInst::MayNotice(ObjID creature, const mxs_vector &place) const
+{
+   if (!m_pNotice || creature == m_SrcObject)
+      return FALSE;
+   // No way is shorter than the straight line. The rest as in EnterCallback()
+   mxs_real dist = mx_dist_vec(&m_SrcPoint, &place) * 0.999f;
+   if (m_ScaleDistance > 0)
+   {
+      dist /= m_MaxDistance;
+      if (m_pParms->flag & SFXFLG_SHARP)
+         dist = powf(dist, 4);
+      dist *= m_ScaleDistance;
+   }
+   return dist / m_attenFactor < AIHearingRange(creature, m_pNotice);
+}
+
+////////////////////////////////////////
+
+#endif
 void cPropSndInst::Cleanup()
 {
    AutoAppIPtr_(ObjectSystem, pObjSys);
@@ -1590,6 +1622,7 @@ void cPropSndInst::FindSoundPath(const mxs_vector &src_pt, const mxs_vector &hea
    TIMER_Start(FSP_PathResolve);
    #endif
 
+   ZoneScopedN("Sound: way to a listener");
    static cRoomPortal *portal_list[MAX_PORTALS];
    static sAnchorPt anchor_list[MAX_PORTALS];
 
@@ -1797,7 +1830,9 @@ void cPropSndInst::FindSoundPath(const mxs_vector &src_pt, const mxs_vector &hea
 DECLARE_TIMER(PSI_EnterCallback, Average);
 DECLARE_TIMER(PSI_PortalsCallback, Average);
 
+#ifndef sq // the PS3 includes aitype.h, which has it, too
 #define  sq(x)  ((x)*(x))
+#endif
 
 BOOL cPropSndInstHigh::EnterCallback(const cRoom *room, const cRoomPortal *enterPortal,
                                      const mxs_vector &enterPt, mxs_real dist)
@@ -1828,6 +1863,12 @@ BOOL cPropSndInstHigh::EnterCallback(const cRoom *room, const cRoomPortal *enter
          PhysGetSubModLocation(*obj_list, PLAYER_HEAD, &objPos);
       else
          objPos = ObjPosGet(*obj_list)->loc.vec;
+
+#ifdef DARK_PLATFORM_PS3
+      // Most creatures are too far away to hear it, or have no use for a sound of this kind.
+      if (g_ps3Rooms && !(PlayerObjectExists() && (*obj_list == PlayerObject())) && !MayNotice(*obj_list, objPos))
+         goto next_high_sound;
+#endif
 
       // @TODO: make this lo-res for AIs
       FindSoundPath(m_SrcPoint, objPos, m_RoomPropAgent->GetRoomBrushInfo(), room->GetRoomID(), &obj_dist, &speaker_pos, &real_dist, &blocking_factor);

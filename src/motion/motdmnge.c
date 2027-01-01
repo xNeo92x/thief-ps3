@@ -17,10 +17,17 @@
 
 #include <mprintf.h>
 #include <multiped.h>
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_profile.h>
+#else
+#define PS3_ZONE(name) ((void)0)
+#define PS3_ZONE_END() ((void)0)
+#endif
 #include <memall.h>
 #include <dbmem.h>   // must be last header! 
 
 MotDataHandle *motDataHandles=NULL;
+const MotDataCTable **motDataTables=NULL;
 static int    *motDataLockCnt=NULL;
 static int g_nMotHandles=0;
 
@@ -32,6 +39,8 @@ void MotDmngeInit(int num_motions)
    motDataHandles=(MotDataHandle *)Malloc(num_motions*sizeof(MotDataHandle));
    motDataLockCnt=(int *)Malloc(num_motions*sizeof(int));
    memset(motDataLockCnt,0,sizeof(int)*num_motions);
+   motDataTables=(const MotDataCTable **)Malloc(num_motions*sizeof(*motDataTables));
+   memset(motDataTables,0,num_motions*sizeof(*motDataTables));
    
    md=motDataHandles;
    for(i=0;i<num_motions;i++,md++)
@@ -59,8 +68,10 @@ void MotDmngeClose()
       }
       Free(motDataHandles);
       Free(motDataLockCnt);
+      Free(motDataTables);
       motDataHandles=NULL;
       motDataLockCnt=NULL;
+      motDataTables=NULL;
    }
    g_nMotHandles=0;
 }
@@ -75,6 +86,7 @@ void MotDmngeLock(int mot_num)
    {
       IResMan *pResMan = AppGetObj(IResMan);
       char name[30];
+      PS3_ZONE("Motion load");
       strcpy(name,MotDescGetName(mot_num));
       strcat(name,"_.mc");
       motDataHandles[mot_num]=IResMan_Bind(pResMan,
@@ -88,8 +100,10 @@ void MotDmngeLock(int mot_num)
       // who groks motset better...
       SafeRelease(pResMan);
       if (motDataHandles[mot_num]) {
-         IRes_Lock(motDataHandles[mot_num]);
+         motDataTables[mot_num]=(const MotDataCTable *)IRes_Lock(motDataHandles[mot_num]);
+         PS3_ZONE_END();
       } else {
+         PS3_ZONE_END();
          Warning(("MotDmngeLock: no such resource %s.\n", name));
          return;
       }
@@ -120,6 +134,7 @@ void MotDmngeUnlock(int mot_num)
          SafeRelease(*md);
          *md=NULL;
       }
+      motDataTables[mot_num]=NULL;
    }
    // mprintf("freeing %d\n",mot_num);
 }

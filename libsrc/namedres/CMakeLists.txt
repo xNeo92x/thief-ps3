@@ -40,6 +40,9 @@ add_library(dark_namedres STATIC
   zipstrm.cpp
 )
 dark_configure_library(dark_namedres)
+if(PS3)
+  target_include_directories(dark_namedres PRIVATE "${PS3_ENGINE_DIR}")
+endif()
 
 target_include_directories(dark_namedres BEFORE PRIVATE "${DARK_PNG_SOURCE}")
 target_link_libraries(dark_namedres PUBLIC png_static ZLIB::ZLIBSTATIC BLAST::BLASTSTATIC)

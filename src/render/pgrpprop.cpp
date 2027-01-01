@@ -11,6 +11,7 @@
 
 //#define PROFILE_ON
 
+#include <tracy/Tracy.hpp>
 #include <comtools.h>
 #include <appagg.h>
 #include <autolink.h>
@@ -1001,6 +1002,7 @@ static void PosPropListener(ObjID obj, const ObjPos *pos, void *data)
    if (OBJ_IS_ABSTRACT(obj))
       return;
 
+   ZoneScopedN("Position: particles");
    // see if this object has attached particle groups
    cAutoLinkQuery query(particle_attach_rel, LINKOBJ_WILDCARD, obj);
    Location loc;
@@ -1140,15 +1142,14 @@ EXTERN void ParticleGroupUpdate(void)
 
    sPropertyObjIter iter;
    ObjID obj;
+   ParticleGroup *pg;
 
    particle_group_prop->IterStart(&iter);
-   while (particle_group_prop->IterNext(&iter, &obj)) {
+   while (particle_group_prop->IterNextValue(&iter, &obj, &pg)) {
       if (OBJ_IS_CONCRETE(obj)) {
          
-         ParticleGroup *pg = ObjGetParticleGroup(obj);
-
          if (LAUNCHING(pg->anim_type) || pg->active) {
-            if (ParticleGroupSim(obj)) {
+            if (ParticleGroupSim(pg)) {
                deferredSlayList.Append(obj);
                continue;
             }

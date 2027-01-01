@@ -1617,7 +1617,7 @@ void cIBInputMapper::RecomposeControl(char* control_str, char(*controls)[32], in
 	{
 		if (i != 0)
 			strcat(control_str, "+");
-		strcat(control_str, &(*controls)[32 * i]);
+		strcat(control_str, controls[i]);
 	}
 }
 

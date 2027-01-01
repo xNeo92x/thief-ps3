@@ -305,6 +305,9 @@ BOOL cStoredProperty::read_obj(IDataOpsFile* file, ITagFile* tagFile,
       if (gpObjSys->Exists(header.obj))
       {
          ConfigSpew("prop_save_spew",("Loading %s property for object %d\n",mDesc.name,header.obj));
+#ifdef DARK_PLATFORM_PS3
+         Ps3HasValue(header.obj,mID);
+#endif
          decoded = SUCCEEDED(mpStore->ReadObj(header.obj,&recordFile,version));
       }
       else 

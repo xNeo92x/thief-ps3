@@ -21,6 +21,12 @@
 #include <string.h>
 #include <multiped.h>
 #include <mprintf.h>
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_profile.h>
+#else
+#define PS3_ZONE(name)
+#define PS3_ZONE_END()
+#endif
 
 // NOTE: this should not be used to index into any arrays on multiped itself
 #define ROOT_JOINT_ID(m_) ((m_)->num_joints)
@@ -35,6 +41,7 @@ extern char * Jnt[];
 extern mps_component_xlat_callback_func mp_capture_component_xlat_func;
 extern mps_component_rot_callback_func mp_capture_component_rot_func;
 extern mps_root_rot_callback_func mp_capture_root_rot_func;
+extern mps_frame_callback_func mp_capture_frame_func;
 extern mps_rot_filter_callback mp_rot_filter_callback;
 
 //
@@ -145,7 +152,9 @@ uint mp_update(multiped * mp, float dt,ulong app_flags)
    // Then build and evaluate motion stacks.
    if (mp_update_list(mp, NULL, &mp->main_motion, dt, &result))
    {
+      PS3_ZONE("Motion frames");
       mp_evaluate_motions(mp, &mp->main_motion, mp_rot[0], &net_xlat);
+      PS3_ZONE_END();
       any_active = TRUE;
    }
    else
@@ -309,7 +318,9 @@ uint mp_update(multiped * mp, float dt,ulong app_flags)
          mp_change_heading(mp, dt);
       }
 
+      PS3_ZONE("Motion apply");
       mp_apply_motion(mp, mp_net_rot, &net_xlat, -1);
+      PS3_ZONE_END();
    }
 
    mp_dump_joint_map(mp);
@@ -662,6 +673,13 @@ bool mp_get_motion_data(multiped * mp,
    switch (m->info.type)
    {
       case MT_CAPTURE:
+         if (mp_capture_frame_func && frame == (float)(int)frame &&
+             mp_capture_frame_func(mp, m, (int)frame, rot, trans))
+         {
+            result = TRUE;
+            break;
+         }
+
          // Copy the capture data for the relevant frame.
          cm = m->components;
 

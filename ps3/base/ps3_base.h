@@ -70,11 +70,16 @@ void Ps3Fatal(const char *format, ...) __attribute__((noreturn, format(printf, 1
 
 // ---- Watching the engine's thread -----------------------------------------------
 
-// To be called by that thread in its outermost function. Without a sign of life for 15 s
-// its call chain is logged, and after 60 s the program ends.
-// tools/ps3/addr2line.sh turns the addresses into source lines.
-void Ps3WatchStart(void);
+// Calls a function on a stack that the caller provides. It outlives the thread.
+void Ps3CallOnStack(void (*function)(void), void *stack, size_t size);
+// To be called by that thread in its outermost function, with the lowest address of its
+// stack. Without a sign of life for 15 s its call chain is logged, and after 60 s the
+// program ends. tools/ps3/addr2line.sh turns the addresses into source lines.
+void Ps3WatchStart(void *stack);
 void Ps3WatchStop(void);
+// To be called by another thread when that one has ended without Ps3WatchStop(): logs
+// where it was.
+void Ps3WatchEnded(void);
 // For every picture and every piece of a file.
 void Ps3WatchAlive(void);
 

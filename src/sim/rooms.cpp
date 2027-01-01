@@ -104,6 +104,10 @@ cRooms::~cRooms(void)
 {
    int i;
 
+#ifdef DARK_PLATFORM_PS3
+   Ps3RoomsForget();
+#endif
+
    for (i=0; i<m_RoomList.Size(); i++)
       delete m_RoomList[i];
 
@@ -174,6 +178,10 @@ void cRooms::ClearRooms()
 {
    int i;
 
+#ifdef DARK_PLATFORM_PS3
+   Ps3RoomsForget();
+#endif
+
    for (i=0; i<m_RoomList.Size(); i++)
       delete m_RoomList[i];
    m_RoomList.SetSize(0);
@@ -193,6 +201,10 @@ void cRooms::ClearRooms()
 void cRooms::AddWatch(tWatchCallback callback, int *handle)
 {
    int i;
+
+#ifdef DARK_PLATFORM_PS3
+   Ps3RoomsForget();
+#endif
 
    // Search for unused handle
    for (i=0; i<m_WatchCallbackList.Size(); i++)
@@ -225,6 +237,10 @@ void cRooms::RemoveWatch(int handle)
 {
    AssertMsg2(handle < m_WatchCallbackList.Size(), "Attempt to remove watch %d of %d", handle, m_WatchCallbackList.Size());
    AssertMsg1(m_WatchCallbackList[handle] != NULL, "Attempt to remove nonexistant watch %d", handle);
+
+#ifdef DARK_PLATFORM_PS3
+   Ps3RoomsForget();
+#endif
 
    // We don't actually remove the elment because we need to preserve handles
    m_WatchCallbackList[handle] = NULL;

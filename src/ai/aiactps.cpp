@@ -11,6 +11,7 @@
 
 // #define PROFILE_ON 1
 
+#include <tracy/Tracy.hpp>
 #include <mprintf.h>
 
 #include <appagg.h>
@@ -322,6 +323,9 @@ cAIAction * cAIPsdScrAction::HandleCurrent()
    const sAIPsdScrAct & act = m_actions[m_iCurrent];
    cStr                 tempStr;
    cObjListParser       objListParser;
+
+   ZoneScopedN("Pseudo-script");
+   ZoneName(g_ppszAIPsdScrActions[act.type], strlen(g_ppszAIPsdScrActions[act.type]));
 
    AIWatch4(Flow,
             m_pAIState->GetID(),

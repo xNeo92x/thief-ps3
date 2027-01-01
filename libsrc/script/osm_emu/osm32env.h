@@ -12,6 +12,10 @@
 namespace osm32
 {
 
+// Prints what the scripts do: the environment variable DARK_OSM32_TRACE at the
+// start of the program.
+extern bool g_osmTrace;
+
 // Implements the platform APIs needed by the VC6 runtime embedded in the
 // original OSMs. Engine-facing script and service calls remain explicit
 // virtual hooks, so no host pointer or platform ABI leaks into guest memory.

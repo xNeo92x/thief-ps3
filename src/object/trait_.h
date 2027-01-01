@@ -131,6 +131,12 @@ public:
    STDMETHOD_(ObjID, GetDonor)(ObjID obj);   
    STDMETHOD_(IObjectQuery*, GetAllDonors)(ObjID obj);   
    STDMETHOD(Touch)(ObjID obj);
+
+#ifdef DARK_PLATFORM_PS3
+   STDMETHOD_(BOOL,PossessedBy)(ObjID obj);
+   ObjID Owner(ObjID obj);
+#endif
+   ObjID SearchDonor(ObjID obj);
 };
 
 #endif // __TRAIT__H

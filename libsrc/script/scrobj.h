@@ -156,6 +156,10 @@ public:
    void DispatchBeginScriptsFiltered(cScrObjFilter *pFilter);
    void DispatchEndScriptsAll();
    int CountUninitializedAll();
+#ifdef DARK_PLATFORM_PS3
+   // Scripts that work, and those of them that have not had their BeginScript.
+   void CountScripts(int *objects, int *scripts, int *notBegun);
+#endif
    void SetInfoFlagsAll(int iFlags);
    void SaveScrInfo(tPersistIOFunc pfnIO, void *pContextIO);
 

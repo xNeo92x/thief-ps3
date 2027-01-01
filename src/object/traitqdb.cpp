@@ -13,6 +13,10 @@
 #include <linkman.h>
 #include <lnkquer_.h>
 #include <linkid.h>
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_donors.h>
+#include <ps3_own.h>
+#endif
 #include <memall.h>
 #include <dbmem.h>   // must be last header! 
 
@@ -20,7 +24,7 @@
 // cMetaPropLinks implementation 
 //
 
-void cMetaPropLinks::AddLink(const sMetaPropLink& link)
+BOOL cMetaPropLinks::AddLink(const sMetaPropLink& link)
 {
    for (cIter iter = Iter(); !iter.Done(); iter.Next())
    {
@@ -28,33 +32,35 @@ void cMetaPropLinks::AddLink(const sMetaPropLink& link)
       if (link.pri > iter.Value().pri)
       {
          InsertBefore(iter.Node(),link); 
-         return; 
+         return TRUE; 
       }
 
       // we're already here 
       if (iter.Value().id == link.id)
-         return ;
+         return FALSE;
    }
 
    // We must be last 
    Append(link); 
+   return TRUE; 
 }
 
 ////////////////////////////////////////
 
-void cMetaPropLinks::RemoveLink(const sMetaPropLink& link)
+BOOL cMetaPropLinks::RemoveLink(const sMetaPropLink& link)
 {
    for (cIter iter = Iter(); !iter.Done(); iter.Next())
    {
       if (iter.Value().id == link.id) 
       {
          Delete(iter.Node()); 
-         break; 
+         return TRUE; 
       }
 
       if (link.pri > iter.Value().pri)
          break; 
    }
+   return FALSE; 
 }
 
 
@@ -65,13 +71,20 @@ void cMetaPropLinks::RemoveLink(const sMetaPropLink& link)
 cMetaPropQDB::cMetaPropQDB()
    : mpRel(NULL)
 {
-   
+#ifdef DARK_PLATFORM_PS3
+   Ps3HeredityInit();
+   Ps3OwnInit();
+#endif
 }
 
 cMetaPropQDB::~cMetaPropQDB()
 {
    for( int i = mObjArray.Bounds().min; i < mObjArray.Bounds().max; i++)
       delete mObjArray[i];
+#ifdef DARK_PLATFORM_PS3
+   Ps3HeredityTerm();
+   Ps3OwnTerm();
+#endif
    SafeRelease(mpRel); 
 }
 
@@ -107,6 +120,9 @@ STDMETHODIMP cMetaPropQDB::Reset(RelationID id)
       delete mObjArray[i];
       mObjArray[i] = NULL;
    }
+#ifdef DARK_PLATFORM_PS3
+   Ps3HeredityReset();
+#endif
 
    return S_OK; 
 }
@@ -129,7 +145,13 @@ STDMETHODIMP cMetaPropQDB::Add(LinkID id, sLink* link)
    // we have to look up the priority. 
    mpl.pri = *(tMetaPropertyPriority*)mpRel->GetData(id); 
 
+#ifdef DARK_PLATFORM_PS3
+   if (links->AddLink(mpl))
+      ++Ps3Heredity(link->dest).heirs;
+   Ps3ParentsChanged(link->source, links);
+#else
    links->AddLink(mpl); 
+#endif
 
    return S_OK; 
 
@@ -147,7 +169,13 @@ STDMETHODIMP cMetaPropQDB::Remove(LinkID id, sLink* link)
    // we have to look up the priority. 
    mpl.pri = *(tMetaPropertyPriority*)mpRel->GetData(id); 
 
+#ifdef DARK_PLATFORM_PS3
+   if (links->RemoveLink(mpl))
+      --Ps3Heredity(link->dest).heirs;
+   Ps3ParentsChanged(link->source, links);
+#else
    links->RemoveLink(mpl); 
+#endif
 
    // if we emptied the list, destroy it.  
    if (links->GetFirst() == NULL)

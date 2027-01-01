@@ -11,8 +11,10 @@
 //                          7: something one can see through as a whole (the number
 //                          is taken modulo how many there are)
 //   !look heading [pitch]  turns the player's view
-//   !face id [left up]     turns it to the middle of an object, or so many degrees
+//   !face id [left up]     turns it to the middle of an object (0 = the one visited last), or so many degrees
 //                          beside it; for creatures the bow's sight to the chest
+//   !own                 is the table of what each object has itself complete?
+//   !objects type [count]  makes objects of this type and deletes them: how long does it take?
 //   !where id ...          prints place, facing and speed of objects (0: player)
 //                          and how far the middle of the view is from them, or the
 //                          bow's sight from a creature's chest
@@ -23,13 +25,23 @@
 //   !particles             lists the groups of particles
 //   !near feet             lists the objects with physics around the player
 //   !take id ...           puts objects into the player's inventory
+//   !give type             a new object of this type for the inventory, and in the hand
 //   !send id message       sends a script message, for example TurnOn
 //   !walk id x y x y       lets an AI walk to and fro between two places
-//   !env NAME [value]      sets an environment variable, for example
-//                          DARK_OSM32_TRACE 1: what the mission's scripts do
+//   !env NAME [value]      sets an environment variable
+//   !osm [0|1|2]           who runs the mission's scripts: osm32cpu.cpp (slow),
+//                          osm32core.cpp, or that one with every instruction
+//                          compared (very slow), and how much they have done
+//   !osmtrace 0|1          prints what the scripts do
+//   !paths [0|1|2]         who finds the creatures' ways: the engine, ps3_paths.cpp, or
+//                          both, compared, and how much they have done
+//   !paths test n          n searches between places all over the level, compared
+//   !rooms [0|1]           who follows the sounds from room to room: the engine or ps3_rooms.cpp
+//   !rooms test n          n sounds all over the level, compared
 //   !god 0|1               the player's wounds heal at once, for long measurements
 //   !mouse x y             puts the menus' cursor there: then Cross presses the button
 //   !hang                  never returns, see ps3_watch.cpp
+//   !crash                 writes to memory that does not exist, see ps3_watch.cpp
 //   !noise ms times        starts a sound every ms milliseconds, one of eight that
 //                          differ in length: the heap must not grow by it
 //   !clock 0|1             stops the game's time or lets it go on, for two pictures
@@ -40,6 +52,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include <ps3_base.h>
+#include <osm_emu/osm32core.h>
+#include <osm_emu/osm32env.h>
+void Ps3DonorsCompare(int step); // src/object/trait.cpp
+void Ps3OwnCheck();              // ps3_own.cpp
+void Ps3CountScripts(int *objects, int *scripts, int *notBegun); // libsrc/script/scrptman.cpp
 
 #include <lg.h>
 #include <comtools.h>
@@ -91,6 +110,8 @@
 #include <aipthedg.h>
 #include <aipthloc.h>
 #include <aiapipth.h>
+#include <ps3_paths.h>
+#include <ps3_rooms.h>
 
 // Must be last header
 #include <dbmem.h>
@@ -223,32 +244,6 @@ static void Print(ObjID obj)
    printf("\n");
 }
 
-static void Face(ObjID obj, float left, float up)
-{
-   float heading, pitch, is_left, is_up, dist;
-   mxs_vector eye;
-   mxs_angvec view, facing;
-
-   CameraGetLocation(PlayerCamera(), &eye, &view);
-   PhysGetSubModRotation(PlayerObject(), PLAYER_HEAD, &facing);     // relative to the body
-   if (BowAimPlace(obj, &is_left, &is_up, &dist))
-   {
-      facing.ty = (mxs_ang)(int)((short)view.ty - (up - is_up) / UNIT_DEGREES);
-      facing.tz = (mxs_ang)(int)(facing.tz + (left - is_left) / UNIT_DEGREES);
-   }
-   else
-   {
-      Direction(obj, &heading, &pitch);
-      facing.ty = (mxs_ang)(int)(-(pitch + up) / UNIT_DEGREES);
-      facing.tz = (mxs_ang)(facing.tz + (int)((heading + left) / UNIT_DEGREES) - view.tz);
-   }
-   PosPropLock++;
-   PhysicsListenerLock = TRUE;
-   PhysSetSubModRotation(PlayerObject(), PLAYER_HEAD, &facing);
-   PhysicsListenerLock = FALSE;
-   PosPropLock--;
-}
-
 static void PrintModel(ObjID obj)
 {
    cPhysModel *model = g_PhysModels.Get(obj);
@@ -286,6 +281,65 @@ static void PrintJoints(ObjID obj)
              d.x * cosf(turn) + d.y * sinf(turn), d.y * cosf(turn) - d.x * sinf(turn), d.z,
              -mx_dot_vec(&e, &mat.vec[1]) / ahead, -mx_dot_vec(&e, &mat.vec[2]) / ahead);
    }
+}
+
+// Makes some objects of a type where the player is, and deletes them again.
+static void MakeObjects(const char *arguments, ObjID player)
+{
+   char type[64] = "";
+   int count = 10;
+   sscanf(arguments, "%63s %d", type, &count);
+   AutoAppIPtr_(ObjectSystem, pObjSys);
+   const ObjID archetype = pObjSys->GetObjectNamed(type);
+   const ObjPos *here = player != OBJ_NULL ? ObjPosGet(player) : NULL;
+   if (archetype == OBJ_NULL || !here)
+   {
+      printf("[test] there is no %s\n", type);
+      return;
+   }
+   const mxs_vector place = here->loc.vec;
+   const mxs_angvec facing = here->fac;
+   ObjID objects[100];
+   int made = 0;
+   const uint64_t start = Ps3Ticks();
+   while (made < count && made < 100)
+   {
+      const ObjID obj = pObjSys->BeginCreate(archetype, kObjectConcrete);
+      if (obj == OBJ_NULL)
+         break;
+      ObjPosUpdate(obj, &place, &facing);
+      pObjSys->EndCreate(obj);
+      objects[made++] = obj;
+   }
+   const uint64_t middle = Ps3Ticks();
+   for (int i = 0; i < made; i++)
+      pObjSys->Destroy(objects[i]);
+   const uint64_t end = Ps3Ticks();
+   if (made)
+      printf("[test] %d x %s: %.3f ms each to make, %.3f ms to delete\n", made, type,
+             Ps3TicksToMs(middle - start) / made, Ps3TicksToMs(end - middle) / made);
+}
+
+static void Give(const char *arguments, ObjID player)
+{
+   char type[64] = "";
+   sscanf(arguments, "%63s", type);
+   AutoAppIPtr_(ObjectSystem, pObjSys);
+   const ObjID archetype = pObjSys->GetObjectNamed(type);
+   const ObjPos *here = player != OBJ_NULL ? ObjPosGet(player) : NULL;
+   const ObjID obj = archetype != OBJ_NULL && here ? pObjSys->BeginCreate(archetype, kObjectConcrete) : OBJ_NULL;
+   if (obj == OBJ_NULL)
+   {
+      printf("[test] there is no %s\n", type);
+      return;
+   }
+   const mxs_vector place = here->loc.vec;
+   const mxs_angvec facing = here->fac;
+   ObjPosUpdate(obj, &place, &facing);
+   pObjSys->EndCreate(obj);
+   AutoAppIPtr(Inventory);
+   const HRESULT added = pInventory->Add(obj), chosen = pInventory->Select(obj);
+   printf("[test] gave %s %d: %x, selected: %x\n", type, obj, (unsigned)added, (unsigned)chosen);
 }
 
 static void Turn(mxs_angvec *facing, float heading, float pitch)
@@ -376,18 +430,56 @@ static void Noise(void)
 }
 
 // The player's eyes are above its middle.
+static void TurnHead(mxs_angvec facing)          // relative to the body
+{
+   PosPropLock++;
+   PhysicsListenerLock = TRUE;
+   PhysSetSubModRotation(PlayerObject(), PLAYER_HEAD, &facing);
+   PhysicsListenerLock = FALSE;
+   PosPropLock--;
+}
+
+// The body turns to the heading and the head to the pitch.
+static void Look(ObjID player, mxs_vector place, float heading, float pitch)
+{
+   mxs_angvec facing;
+   Turn(&facing, heading, 0.0f);
+   ObjPosUpdate(player, &place, &facing);
+   Turn(&facing, 0.0f, pitch);
+   TurnHead(facing);
+}
+
+static void Face(ObjID obj, float left, float up)
+{
+   float heading, pitch, is_left, is_up, dist;
+   mxs_vector eye;
+   mxs_angvec view, facing;
+
+   CameraGetLocation(PlayerCamera(), &eye, &view);
+   PhysGetSubModRotation(PlayerObject(), PLAYER_HEAD, &facing);     // relative to the body
+   if (BowAimPlace(obj, &is_left, &is_up, &dist))
+   {
+      facing.ty = (mxs_ang)(int)((short)view.ty - (up - is_up) / UNIT_DEGREES);
+      facing.tz = (mxs_ang)(int)(facing.tz + (left - is_left) / UNIT_DEGREES);
+      TurnHead(facing);
+      return;
+   }
+   Direction(obj, &heading, &pitch);
+   Look(PlayerObject(), ObjPosGet(PlayerObject())->loc.vec, heading + left, -(pitch + up));
+}
+
 static void PutEyes(ObjID player, const mxs_vector &eyes, float heading, float pitch)
 {
    mxs_vector place = eyes, still;
-   mxs_angvec facing;
    place.z -= 2.5f;
    mx_zero_vec(&still);
-   Turn(&facing, heading, pitch);
-   ObjPosUpdate(player, &place, &facing);
+   Look(player, place, heading, pitch);
    PhysSetVelocity(player, &still);
 }
 
 enum { kThrough = 7 }; // behind the engine's types of models
+
+static ObjID g_visited;
 
 static void Visit(ObjID player, int number, int kind)
 {
@@ -412,7 +504,7 @@ static void Visit(ObjID player, int number, int kind)
    }
    if (!count)
       return;
-   const ObjID obj = objects[number % count];
+   const ObjID obj = g_visited = objects[number % count];
    int model;
    ObjGetModelNumber(obj, &model);
    const void *data = objmodelGetModel(model);
@@ -532,10 +624,7 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
       const ObjPos *pos = player != OBJ_NULL ? ObjPosGet(player) : NULL;
       if (sscanf(arguments, "%f %f", &heading, &pitch) < 1 || !pos)
          return TRUE;
-      mxs_vector place = pos->loc.vec;
-      mxs_angvec facing;
-      Turn(&facing, heading, pitch);
-      ObjPosUpdate(player, &place, &facing);
+      Look(player, pos->loc.vec, heading, pitch);
       Print(player);
    }
    else if (!strcmp(name, "face"))
@@ -543,8 +632,11 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
       int obj;
       float left = 0.0f, up = 0.0f;
       AutoAppIPtr_(ObjectSystem, pObjSys);
-      if (sscanf(arguments, "%d %f %f", &obj, &left, &up) >= 1 && pObjSys->Exists(obj) && ObjPosGet(obj) &&
-          PhysObjHasPhysics(player))
+      if (sscanf(arguments, "%d %f %f", &obj, &left, &up) < 1)
+         return TRUE;
+      if (!obj)
+         obj = g_visited;
+      if (pObjSys->Exists(obj) && ObjPosGet(obj) && PhysObjHasPhysics(player))
          Face(obj, left, up);
    }
    else if (!strcmp(name, "take"))
@@ -560,6 +652,10 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
          printf("[test] took %d: %x, selected: %x\n", obj, (unsigned)added, (unsigned)chosen);
       }
    }
+   else if (!strcmp(name, "give"))
+      Give(arguments, player);
+   else if (!strcmp(name, "objects"))
+      MakeObjects(arguments, player);
    else if (!strcmp(name, "where"))
    {
       char *end;
@@ -616,6 +712,41 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
       else if (n == 1)
          unsetenv(variable);
    }
+   else if (!strcmp(name, "osm"))
+   {
+      if (*arguments)
+         osm32::cCore::m_mode = atoi(arguments);
+      const osm32::cCore::sStatistics &counts = osm32::cCore::m_statistics;
+      Ps3Log("[osm] mode %d: %u instructions decoded to %u operations, %u left to the other interpreter, %u compared, %u different\n",
+         osm32::cCore::m_mode, (unsigned)counts.instructions, (unsigned)counts.operations, (unsigned)counts.steps,
+         (unsigned)counts.checked, (unsigned)counts.different);
+      int objects, scripts, notBegun;
+      Ps3CountScripts(&objects, &scripts, &notBegun);
+      Ps3Log("[osm] %d objects with %d scripts, %d of them without BeginScript\n", objects, scripts, notBegun);
+   }
+   else if (!strcmp(name, "paths"))
+   {
+      int number;
+      if (!strncmp(arguments, "test", 4))
+         Ps3PathsTest(atoi(arguments + 4));
+      else if (sscanf(arguments, "%d", &number) == 1)
+         g_ps3Paths = number;
+      Ps3PathsPrint();
+   }
+   else if (!strcmp(name, "rooms"))
+   {
+      int number;
+      if (!strncmp(arguments, "test", 4))
+         Ps3RoomsTest(atoi(arguments + 4) > 0 ? atoi(arguments + 4) : 200);
+      else if (sscanf(arguments, "%d", &number) == 1)
+         g_ps3Rooms = number;
+   }
+   else if (!strcmp(name, "donors"))
+      Ps3DonorsCompare(atoi(arguments) > 0 ? atoi(arguments) : 1);
+   else if (!strcmp(name, "own"))
+      Ps3OwnCheck();
+   else if (!strcmp(name, "osmtrace"))
+      osm32::g_osmTrace = atoi(arguments) != 0;
    else if (!strcmp(name, "cast"))
       Cast(arguments);
    else if (!strcmp(name, "path"))
@@ -650,6 +781,12 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
    }
    else if (!strcmp(name, "particles"))
       ListParticles();
+   else if (!strcmp(name, "crash"))
+   {
+      printf("[test] an access to memory that does not exist follows\n");
+      static volatile int *volatile nowhere = (volatile int *)16;
+      *nowhere = 1;
+   }
    else if (!strcmp(name, "hang"))
    {
       // Through a pointer, as the engine's calls often are.

@@ -55,6 +55,13 @@ EXTERN void MotCompRotCallback(mps_motion_info *mi,mps_comp_motion *cm,float fra
 static void MotCompXlatCallback(multiped *mp, mps_motion_info *mi,mps_comp_motion *cm,float frame, mxs_vector *data);
 static void MotRootRotCallback(multiped *mp, mps_motion_info *mi,float frame, quat *data);
 static void MotFilterCallback(multiped*mp, mps_motion_info *mi,quat *rot, mxs_vector *xlat);
+static bool MotFrameCallback(multiped *mp, mps_motion *m, int frame, quat *rot, mxs_vector *xlat);
+
+#ifdef __GNUC__
+#define PREFETCH(address) __builtin_prefetch(address)
+#else
+#define PREFETCH(address)
+#endif
 
 class cMpsMotion : public mps_motion
 {
@@ -285,6 +292,7 @@ cMotionSet::cMotionSet()
    MotDmngeInit(1);
    mp_set_motion_start_end_callbacks(MotDmngeLock,MotDmngeUnlock);
    mp_set_capture_callbacks(MotCompXlatCallback,MotCompRotCallback,MotRootRotCallback);
+   mp_set_frame_callback(MotFrameCallback);
    mp_set_rot_filter_callback(MotFilterCallback);
 #ifdef E398_HACK
    m_HackSuspendInPlace=FALSE;
@@ -522,6 +530,7 @@ void cMotionSet::SetupRunTimeData()
    MotDmngeInit(size);
    mp_set_motion_start_end_callbacks(MotDmngeLock,MotDmngeUnlock);
    mp_set_capture_callbacks(MotCompXlatCallback,MotCompRotCallback,MotRootRotCallback);
+   mp_set_frame_callback(MotFrameCallback);
 
    m_Index2RunHandle.SetSize(size);
    for(i = 0; i < (int)size; i++)
@@ -1037,6 +1046,107 @@ void MotRootRotCallback(multiped *mp, mps_motion_info *mi,float frame, quat *dat
       frac=frame/mi->num_frames;
       quat_slerp(data,&qs,&q,frac);
    }
+}
+
+///////////////////////////////////////////////////
+
+// What the three callbacks above return for a whole frame, in one go. Their
+// blend with the next frame has no effect then, and the data of a motion in
+// use are locked: so the joints only have to be copied. Each joint has its
+// frames in a row, which makes its quaternion a cache line of its own.
+// @TODO: GET RID OF NECK HACK!
+static bool MotFrameCallback(multiped *mp, mps_motion *m, int frame, quat *rot, mxs_vector *xlat)
+{
+   mps_motion_info *mi=&m->info;
+
+   if(mi->mot_num<0)
+      return FALSE;
+
+   const MotDataCTable *pTable=MotDmngeTable(mi->mot_num);
+   const int nJoints=m->num_components-1;
+
+   if(!pTable || nJoints<0 || nJoints>=MAX_JOINTS)
+      return FALSE;
+
+   const mps_comp_motion *cm=m->components;
+   const quat *sources[MAX_JOINTS];
+   const uchar *pData=(const uchar *)pTable;
+   const ulong nEntries=(ulong)pTable->numEntries;
+
+   for(int i=0;i<nJoints;i++)
+   {
+      const ulong handle=cm[i+1].handle;
+      sources[i]=NULL;
+      if(handle<nEntries)
+      {
+         sources[i]=(const quat *)(pData+pTable->offset[handle])+frame;
+         PREFETCH(sources[i]);
+      }
+   }
+
+   if(mp && mp->app_ptr && ((cCreature *)mp->app_ptr)->IsBallistic())
+   {
+      mx_zero_vec(xlat);
+   }
+   else if(cm->handle>=nEntries)
+   {
+      mx_zero_vec(xlat);
+   }
+   else
+   {
+      mx_copy_vec(xlat,(const mxs_vector *)(pData+pTable->offset[cm->handle])+frame);
+#ifdef E398_HACK
+      // see MotCompXlatCallback
+      if(g_pMotionSet->WantInPlace(mi->mot_num))
+      {
+         mxs_vector totXlat;
+
+         g_pMotionSet->GetTranslation(mi->mot_num,&totXlat);
+         mx_scaleeq_vec(&totXlat,-((frame+1)/mi->num_frames));
+         mx_addeq_vec(xlat,&totXlat);
+      }
+#endif
+   }
+
+   MotRootRotCallback(mp,mi,(float)frame,&rot[mp->num_joints]);
+
+   for(int i=0;i<nJoints;i++)
+   {
+      quat *q=&rot[cm[i+1].joint_id];
+      if(sources[i])
+         *q=*sources[i];
+      else
+         quat_identity(q);
+   }
+
+   // see MotCompRotCallback: a fixed neck, and the butt without the turn
+   // that the root has made
+   const bool neckFixed=MotDescNeckFixed(mi->mot_num)!=0;
+   const bool turned=g_DoRootHack && g_pMotionSet->GetEndHeading(mi->mot_num)!=0;
+   if(neckFixed || turned)
+   {
+      for(int i=0;i<nJoints;i++)
+      {
+         const int joint=cm[i+1].joint_id;
+         if(!sources[i])
+            continue;
+         if(joint==NECK && neckFixed)
+            quat_identity(&rot[joint]);
+         else if(turned && joint==g_HackButtJointID)
+         {
+            quat root,own;
+            mxs_matrix mat;
+
+            MotRootRotCallback(NULL,mi,(float)frame,&root);
+            quat_to_matrix(&mat,&root);
+            mx_transeq_mat(&mat);
+            quat_from_matrix(&root,&mat);
+            quat_copy(&own,&rot[joint]);
+            quat_mul(&rot[joint],&own,&root);
+         }
+      }
+   }
+   return TRUE;
 }
 
 ///////////////////////////////////////////////////

@@ -22,6 +22,10 @@
 #include <vernum.h>
 #include <dbfile.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_own.h>
+#endif
+
 #include <config.h>
 #include <cfgdbg.h>
 
@@ -370,8 +374,31 @@ STDMETHODIMP cLinkManager::Notify(eRelationNotifyMsg msg, RelationNotifyData dat
 
    for (i = RELID_NULL+1; i < byID.Size(); i++)
    {
+#ifdef DARK_PLATFORM_PS3
+      // A deleted object has links of a few kinds only.
+      if (msg == kObjNotifyDelete && !Ps3MayHaveLinkFrom((ObjID)(intptr_t)data,i)
+          && !Ps3MayHaveLinkTo((ObjID)(intptr_t)data,i))
+         continue;
+#endif
       byID[i]->Notify(msg,data);
    }
+#ifdef DARK_PLATFORM_PS3
+   if (NOTIFY_MSG(msg) == kObjNotifyReset)
+   {
+      Ps3OwnForgetLinks();
+      for (i = RELID_NULL+1; i < byID.Size(); i++)
+      {
+         ILinkQuery* query = byID[i]->Query(LINKOBJ_WILDCARD,LINKOBJ_WILDCARD);
+         for (; !query->Done(); query->Next())
+         {
+            sLink link;
+            query->Link(&link);
+            Ps3HasLink(link.source,link.dest,i);
+         }
+         SafeRelease(query);
+      }
+   }
+#endif
    return S_OK;
 }
 

@@ -22,6 +22,10 @@
 #include <propinst.h>
 #include <string.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_own.h>
+#endif
+
 F_DECLARE_INTERFACE(ITrait);
 F_DECLARE_INTERFACE(IPropertyStore); 
 F_DECLARE_INTERFACE(INetManager);
@@ -152,18 +156,28 @@ public:
    // Notify the property of database changes
    void Notify (ePropertyNotifyMsg msg, PropNotifyData data);
 
+   // FALSE: the object has no value of its own, the store need not be asked.
+   BOOL MayHaveOwn(ObjID obj) const
+   {
+#ifdef DARK_PLATFORM_PS3
+      return Ps3MayHaveValue(obj,mID);
+#else
+      return TRUE;
+#endif
+   }
+
    // Is this property relevant to the given object?
    BOOL IsSimplyRelevant(ObjID obj) const 
    {
       STOREDPROP_TIMER(Relevant); 
-      return mpStore->Relevant (obj);
+      return MayHaveOwn(obj) && mpStore->Relevant (obj);
    } ;
 
    // Is this property relevant to the given object?
    BOOL IsRelevant(ObjID obj) const
    {
       STOREDPROP_TIMER(Relevant);
-      if (mpStore->Relevant(obj)) 
+      if (MayHaveOwn(obj) && mpStore->Relevant(obj)) 
          return TRUE;
 
       PROP_TIMER_STOP(); 
@@ -450,7 +464,7 @@ public:
       STOREDPROP_TIMER(Get); 
 
       sDatum datum;
-      BOOL result = this->mpStore->Get(obj,&datum);
+      BOOL result = this->MayHaveOwn(obj) && this->mpStore->Get(obj,&datum);
       if (!result)
       {
          PROP_TIMER_STOP(); 
@@ -468,7 +482,7 @@ public:
    {
       STOREDPROP_TIMER(Get); 
       sDatum datum;
-      BOOL result = this->mpStore->Get(obj,&datum);
+      BOOL result = this->MayHaveOwn(obj) && this->mpStore->Get(obj,&datum);
       if (result)
          PropertyValueFromDatum(datum,ptr);
       return result;
@@ -558,7 +572,7 @@ public:
    {
       STOREDPROP_TIMER(Get); 
       sDatum datum;
-      BOOL result = mStore.Get(obj,&datum);
+      BOOL result = this->MayHaveOwn(obj) && mStore.Get(obj,&datum);
       if (!result)
       {
          PROP_TIMER_STOP(); 
@@ -577,7 +591,7 @@ public:
    {
       STOREDPROP_TIMER(Get); 
       sDatum datum;
-      BOOL result = mStore.Get(obj,&datum);
+      BOOL result = this->MayHaveOwn(obj) && mStore.Get(obj,&datum);
       if (result)
          PropertyValueFromDatum(datum,ptr);
       return result;

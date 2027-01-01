@@ -30,6 +30,12 @@ EXTERN BOOL g_AssertValidPosition;
 #define VALIDATE_CREATURE_POS(x)   do { g_AssertValidPosition = x; } while (0);
 BOOL IsCreaturePositionValid(ObjID objID);
 
+#ifdef DARK_PLATFORM_PS3
+// Only prints a warning, and several calls per creature and frame cost more
+// than its movement.
+#define ValidateCreaturePosition(x)
+#endif
+
 #else
 
 #define VALIDATE_CREATURE_POS(x)

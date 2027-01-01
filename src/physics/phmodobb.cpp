@@ -388,6 +388,10 @@ void cPhysOBBModel::GetNormal(int side, mxs_vector *normal, BOOL end_of_frame)
    else
       mx_ang2mat(&mat, &GetRotation());
 
+   // Something that leaves a trigger through this side, see CheckSphereVsOBB()
+   if (side < 0)
+      side = -(side + 1);
+
    mx_copy_vec(normal, &mat.vec[side % 3]);
 
    if (side > 2)

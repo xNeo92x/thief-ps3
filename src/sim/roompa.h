@@ -166,6 +166,11 @@ public:
    void PropagateBF(const mxs_vector &startPos, const cRoom *startRoom);
    void PropagateDF(const mxs_vector &startPos, const cRoom *startRoom);
 
+#ifdef DARK_PLATFORM_PS3
+   // PropagateBF() for cPropSndInstHigh, which knows only distances and closed doors (ps3_rooms.cpp)
+   void PropagateSound(const mxs_vector &startPos, const cRoom *startRoom, const struct sPs3SoundReach &reach);
+#endif
+
    void GetRoomPath(const cRoom *endRoom, cRoomPropResultList *pResultList) const;
    const cBFRoomInfo *GetRoomBrushInfo() const;
 
@@ -176,6 +181,12 @@ private:
    cRoomPAFuncs    *m_Funcs;
 
    cBFRoomInfo m_BFRoomInfo[MAX_BF_ROOMS];
+
+#ifdef DARK_PLATFORM_PS3
+   // The rooms PropagateSound() has entered above, -1: PropagateBF() has used it
+   int   m_NumReached;
+   short m_Reached[MAX_BF_ROOMS];
+#endif
 };
 
 ////////////////////////////////////////////////////////////////////////////////

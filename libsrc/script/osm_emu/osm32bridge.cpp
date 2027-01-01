@@ -63,6 +63,7 @@ cGuestHeap::cGuestHeap()
    m_mapped(0),
    m_next(0)
 {
+   std::fill(m_lists, m_lists + kLists, 0u);
 }
 
 bool cGuestHeap::Initialize(cMemory *memory, uint32_t base, uint32_t size,
@@ -82,6 +83,8 @@ bool cGuestHeap::Initialize(cMemory *memory, uint32_t base, uint32_t size,
    m_mapped = static_cast<uint64_t>(base) + first;
    m_next = base;
    m_blocks.clear();
+   m_index.assign(first / 16, 0);
+   std::fill(m_lists, m_lists + kLists, 0u);
    return true;
 }
 
@@ -96,23 +99,56 @@ bool cGuestHeap::Reserve(uint64_t end, std::string *error)
    if (!m_memory->Grow(m_base, static_cast<uint32_t>(size), error))
       return false;
    m_mapped = m_base + size;
+   m_index.resize(static_cast<size_t>(size / 16), 0);
    return true;
 }
 
-cGuestHeap::sBlock *cGuestHeap::Find(uint32_t address)
+unsigned cGuestHeap::ListFor(uint32_t capacity)
 {
-   for (size_t i = 0; i < m_blocks.size(); ++i)
-      if (m_blocks[i].address == address)
-         return &m_blocks[i];
+   if (capacity <= kExactLists * 16)
+      return capacity / 16 - 1;
+   unsigned list = kExactLists;
+   for (uint32_t size = kExactLists * 32; size <= capacity && list < kLists - 1; size *= 2)
+      ++list;
+   return list;
+}
+
+cGuestHeap::sBlock *cGuestHeap::TakeFree(unsigned list, uint32_t capacity)
+{
+   for (uint32_t *link = &m_lists[list]; *link;)
+   {
+      sBlock &block = m_blocks[*link - 1];
+      if (block.capacity >= capacity)
+      {
+         *link = block.next;
+         block.free = false;
+         return &block;
+      }
+      link = &block.next;
+   }
    return 0;
+}
+
+void cGuestHeap::PutFree(sBlock *block)
+{
+   uint32_t &first = m_lists[ListFor(block->capacity)];
+   block->free = true;
+   block->next = first;
+   first = static_cast<uint32_t>(block - &m_blocks[0]) + 1;
 }
 
 const cGuestHeap::sBlock *cGuestHeap::Find(uint32_t address) const
 {
-   for (size_t i = 0; i < m_blocks.size(); ++i)
-      if (m_blocks[i].address == address)
-         return &m_blocks[i];
-   return 0;
+   const uint32_t offset = address - m_base;
+   if ((offset & 15) || offset / 16 >= m_index.size() || !m_index[offset / 16])
+      return 0;
+   return &m_blocks[m_index[offset / 16] - 1];
+}
+
+cGuestHeap::sBlock *cGuestHeap::Find(uint32_t address)
+{
+   return const_cast<sBlock *>(
+      static_cast<const cGuestHeap *>(this)->Find(address));
 }
 
 uint32_t cGuestHeap::Alloc(uint32_t size, std::string *error)
@@ -128,16 +164,16 @@ uint32_t cGuestHeap::Alloc(uint32_t size, std::string *error)
       return 0;
    }
    const uint32_t capacity = Align16(size);
-   for (size_t i = 0; i < m_blocks.size(); ++i)
+   unsigned list = ListFor(capacity);
+   sBlock *reused = TakeFree(list, capacity);
+   if (static_cast<uint64_t>(m_next) + capacity > m_end)
+      while (!reused && ++list < kLists)
+         reused = TakeFree(list, capacity);
+   if (reused)
    {
-      sBlock &block = m_blocks[i];
-      if (block.free && block.capacity >= capacity)
-      {
-         block.free = false;
-         block.size = size;
-         if (error) error->clear();
-         return block.address;
-      }
+      reused->size = size;
+      if (error) error->clear();
+      return reused->address;
    }
 
    if (static_cast<uint64_t>(m_next) + capacity > m_end)
@@ -151,8 +187,10 @@ uint32_t cGuestHeap::Alloc(uint32_t size, std::string *error)
    block.address = m_next;
    block.size = size;
    block.capacity = capacity;
+   block.next = 0;
    block.free = false;
    m_blocks.push_back(block);
+   m_index[(m_next - m_base) / 16] = static_cast<uint32_t>(m_blocks.size());
    m_next += capacity;
    if (error) error->clear();
    return block.address;
@@ -186,14 +224,13 @@ uint32_t cGuestHeap::Realloc(uint32_t address, uint32_t size,
    const uint32_t replacement = Alloc(size, error);
    if (!replacement)
       return 0;
-   std::vector<uint8_t> copy(oldSize);
-   for (uint32_t i = 0; i < oldSize; ++i)
-      if (!m_memory->Read8(address + i, &copy[i], error))
+   if (oldSize)
+   {
+      const uint8_t *from = m_memory->Place(address, oldSize, kMemRead);
+      if (!from || !m_memory->Load(replacement, from, oldSize, error))
          return 0;
-   if (!copy.empty() && !m_memory->Load(replacement, &copy[0], copy.size(), error))
-      return 0;
-   old = Find(address);
-   old->free = true;
+   }
+   PutFree(Find(address));
    if (error) error->clear();
    return replacement;
 }
@@ -214,7 +251,7 @@ bool cGuestHeap::Free(uint32_t address, std::string *error)
       }
       return false;
    }
-   block->free = true;
+   PutFree(block);
    if (error) error->clear();
    return true;
 }

@@ -234,6 +234,7 @@ BOOL IsCreaturePositionValid(ObjID objID)
    return TRUE;
 }
 
+#ifndef ValidateCreaturePosition
 BOOL ValidateCreaturePosition(ObjID objID)
 {
    if (!IsCreaturePositionValid (objID))
@@ -257,6 +258,7 @@ BOOL ValidateCreaturePosition(ObjID objID)
    }
    return TRUE;
 }
+#endif
 
 #endif
 
@@ -1878,6 +1880,7 @@ int cCreature::GetCurrentMotion()
 // XXX TO DO: make this faster.  what are the fancy float things to do again?
 void cCreature::ComputeBoundingData()
 {
+   ZoneScopedN("Creature bounds");
    mxs_vector bigun,max_off,min_off;
    mxs_vector *j;
    mxs_vector *bmin=&m_BMin;
@@ -1983,6 +1986,7 @@ static mxs_ang GetHeadingAngle(mxs_matrix *m)
 
 BOOL cCreature::MoveButt(const mxs_vector *pButtPos, const mxs_angvec *pAngles, BOOL updatePhysics, BOOL allowTilt)
 {
+   ZoneScopedN("Creature move");
    int i;
    mxs_vector *pJnt;
    mxs_vector d,old, trav;
@@ -2249,6 +2253,7 @@ void SetCretObjPos(ObjID objID, const mxs_vector *pos, const mxs_angvec *rot)
 
 BOOL cCreature::UpdateObjPosition()
 {
+   ZoneScopedN("Creature object position");
    mxs_angvec fac;
 
    fac.tz = GetHeadingAngle(&m_sMultiped.global_orient);
@@ -2373,6 +2378,7 @@ void cCreature::FilterMotionFrameData(const mps_motion_info *mi, quat *rot, mxs_
 
 void cCreature::PostUpdateFilter(const ulong dt)
 {
+   ZoneScopedN("Creature head");
    const sCreatureDesc *pCDesc = g_pCreatureDescPtr[m_CreatureType];
 
    if (m_CreatureType == 10) // rope magic number
@@ -3799,6 +3805,7 @@ void cCreature::QueueCompletedMotion(const sCreatureMotionEndNode *pNode)
 // to handle things robustly.
 void cCreature::ProcessCompletedMotions()
 {
+   ZoneScopedN("Creature finished motions");
    sCreatureMotionEndNode *pNode,*pNext;
 
    pNode=m_CompletedMotions;
@@ -3960,6 +3967,7 @@ static void FreeBackup(multiped *back)
 
 void UpdateCreatureOnObject(cCreature *pCreature, ObjID standing_obj, mxs_vector *new_pos)
 {
+   ZoneScopedN("Creature on object");
    if (standing_obj == OBJ_NULL)
       return;
 
@@ -4002,7 +4010,7 @@ BOOL cCreature::SubFrameUpdate(const ulong dt)
    if(m_MotorState.timeSlop>0)
       m_MotorState.timeSlop+=(((float)dt)/1000);
 
-   m_pMotorResolver->NotifyAboutFrameUpdateBegin();
+   {ZoneScopedN("Creature motor begin"); m_pMotorResolver->NotifyAboutFrameUpdateBegin();}
 
    if(!IsPlayingMotion())
    {
@@ -4074,7 +4082,7 @@ post_update:
    ProcessCompletedMotions();
 
    if (m_pMotorResolver)
-      m_pMotorResolver->NotifyAboutFrameUpdateEnd();
+      {ZoneScopedN("Creature motor end"); m_pMotorResolver->NotifyAboutFrameUpdateEnd();}
 
    }
    return TRUE;

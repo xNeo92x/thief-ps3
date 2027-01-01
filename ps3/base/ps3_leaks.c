@@ -19,7 +19,8 @@
 #include "ps3_base.h"
 
 #define CALLS  7
-#define BLOCKS (1u << 19)
+#define BLOCK_BITS 20
+#define BLOCKS (1u << BLOCK_BITS)
 #define SITES  (1u << 14)
 
 typedef struct
@@ -60,7 +61,7 @@ static void Unlock(void)
 
 static uint32_t Slot(uint32_t block)
 {
-   return (block * 2654435761u) >> (32 - 19);
+   return (block * 2654435761u) >> (32 - BLOCK_BITS);
 }
 
 static __attribute__((noinline)) void Add(void *memory, size_t size)

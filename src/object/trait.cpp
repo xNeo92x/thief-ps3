@@ -19,6 +19,11 @@
 #include <linkman.h>
 #include <linkbase.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_donors.h>
+#include <ps3_base.h>
+#endif
+
 // Must be last header
 #include <dbmem.h>
 
@@ -396,7 +401,7 @@ public:
         YieldMe(OBJ_NULL),
         SkipMe(OBJ_NULL)
    {
-#ifndef SHIP
+#if !defined(SHIP) && !defined(DARK_PLATFORM_PS3)
       do_spew = config_is_defined("trait_cache_spew");
       trSpew(("Start %s search on %d\n",Trait->Describe()->name,obj));
 #endif 
@@ -460,11 +465,80 @@ IDonorCache* cCachedTraitQuery::Cache    = NULL;
 //
 
 
+#ifdef DARK_PLATFORM_PS3
+static cDynArray<cCachedTrait*> s_Traits;
+
+// A test: does the table give the same donor as the search of the engine?
+// Every step-th object, all traits.
+void Ps3DonorsCompare(int step)
+{
+   unsigned compared = 0, different = 0;
+   const sObjBounds& bounds = g_pPs3Heredity->Bounds();
+   const uint64_t start = Ps3Ticks();
+   uint64_t ticks = 0;
+   for (ObjID obj = bounds.min; obj < bounds.max; obj += step)
+   {
+      if (!GetObjectMetaPropLinks(obj))
+         continue;
+      Ps3WatchAlive();
+      const uint64_t before = Ps3Ticks();
+      for (int i = 0; i < s_Traits.Size(); i++)
+         s_Traits[i]->GetDonor(obj);
+      ticks += Ps3Ticks() - before;
+      for (int i = 0; i < s_Traits.Size(); i++)
+      {
+         const ObjID donor = s_Traits[i]->GetDonor(obj), search = s_Traits[i]->SearchDonor(obj);
+         ++compared;
+         if (donor != search && ++different <= 20)
+            Ps3Log("[donors] %s: %d gets it from %d, not from %d\n", s_Traits[i]->Describe()->name, (int)obj,
+               (int)search, (int)donor);
+      }
+   }
+   Ps3Log("[donors] %u compared (%d traits), %u different; %.0f ms, a look into the table %.3f us\n", compared,
+      s_Traits.Size(), different, Ps3TicksToMs(Ps3Ticks() - start),
+      compared ? 1000.0 * Ps3TicksToMs(ticks) / compared : 0.0);
+
+   // And are the parents and the numbers of heirs those of the links?
+   cDynArray<int> heirs;
+   heirs.SetSize(bounds.max - bounds.min);
+   memset(heirs.AsPointer(), 0, heirs.Size() * sizeof(int));
+   unsigned objects = 0, links = 0, wrong = 0;
+   for (ObjID obj = bounds.min; obj < bounds.max; obj++)
+   {
+      const MetaPropLinks* pLinks = GetObjectMetaPropLinks(obj);
+      short parents[kPs3Parents] = {};
+      int count = 0;
+      if (pLinks)
+         for (MetaPropLinks::cIter iter = pLinks->Iter(); !iter.Done(); iter.Next(), count++)
+         {
+            heirs[iter.Value().dest - bounds.min]++;
+            if (count < kPs3Parents)
+               parents[count] = iter.Value().dest;
+         }
+      if (count > kPs3Parents)
+         parents[kPs3Parents - 1] = kPs3MoreParents;
+      const short* table = Ps3Heredity(obj).parents;
+      if (memcmp(parents, table, sizeof(parents)) && ++wrong <= 10)
+         Ps3Log("[donors] parents of %d: %d %d %d, not %d %d %d\n", (int)obj, parents[0], parents[1], parents[2],
+            table[0], table[1], table[2]);
+      objects += count != 0;
+      links += count;
+   }
+   for (int i = 0; i < heirs.Size(); i++)
+      if (heirs[i] != Ps3Heredity(bounds.min + i).heirs && ++wrong <= 20)
+         Ps3Log("[donors] heirs of %d: %d, not %d\n", bounds.min + i, heirs[i], Ps3Heredity(bounds.min + i).heirs);
+   Ps3Log("[donors] parents and heirs of %u objects with %u links: %u wrong\n", objects, links, wrong);
+}
+#endif
+
 cCachedTrait::cCachedTrait(const sTraitDesc& desc, const sTraitPredicate& pred)
    : cInheritedTrait(desc,pred),
    pCache(AppGetObj(IDonorCache))
 {
    ID = pCache->NewTrait(&Desc);
+#ifdef DARK_PLATFORM_PS3
+   s_Traits.Append(this);
+#endif
 
    ConfigSpew("trait_id_spew",("Trait %s has id %d\n",desc.name,ID));
 
@@ -530,7 +604,64 @@ BOOL cCachedTrait::get_cached_donor(ObjID obj, ObjID* donor)
    return TRUE;
 }
 
+#ifdef DARK_PLATFORM_PS3
+
+// The first object that has the trait: this one, or somebody it inherits from.
+ObjID cCachedTrait::Owner(ObjID obj)
+{
+   short *entry = Ps3OwnerEntry(obj,ID);
+   if (!entry)
+      return IntrinsicTo(obj) ? obj : cCachedTrait::GetDonor(obj);
+   if (*entry == kPs3OwnerUnknown)
+      *entry = (short)(IntrinsicTo(obj) ? obj : cCachedTrait::GetDonor(obj));
+   return *entry;
+}
+
+// The same as SearchDonor(): the parents one after the other, each with
+// everything that it inherits itself.
 STDMETHODIMP_(ObjID) cCachedTrait::GetDonor(ObjID obj)
+{
+   const sPs3Heredity &heredity = Ps3Heredity(obj);
+   for (int i = 0; i < kPs3Parents; i++)
+   {
+      const ObjID parent = heredity.parents[i];
+      if (parent == OBJ_NULL)
+         return OBJ_NULL;
+      if (parent == kPs3MoreParents)
+      {
+         MetaPropLinks::cIter iter;
+         for (iter = GetObjectMetaPropLinks(obj)->Iter(); !iter.Done(); iter.Next())
+         {
+            const ObjID owner = Owner(iter.Value().dest);
+            if (owner != OBJ_NULL)
+               return owner;
+         }
+         return OBJ_NULL;
+      }
+      const ObjID owner = Owner(parent);
+      if (owner != OBJ_NULL)
+         return owner;
+   }
+   return OBJ_NULL;
+}
+
+STDMETHODIMP_(BOOL) cCachedTrait::PossessedBy(ObjID obj)
+{
+   if (OBJ_IS_ABSTRACT(obj))
+      return Owner(obj) != OBJ_NULL;
+   return IntrinsicTo(obj) || cCachedTrait::GetDonor(obj) != OBJ_NULL;
+}
+
+#else
+
+STDMETHODIMP_(ObjID) cCachedTrait::GetDonor(ObjID obj)
+{
+   return SearchDonor(obj);
+}
+
+#endif
+
+ObjID cCachedTrait::SearchDonor(ObjID obj)
 {
    // check the cache first
    ObjID cachedonor,through;
@@ -563,6 +694,11 @@ STDMETHODIMP_(IObjectQuery*) cCachedTrait::GetAllDonors(ObjID obj)
 
 STDMETHODIMP cCachedTrait::Touch(ObjID obj)
 {
+#ifdef DARK_PLATFORM_PS3
+   Ps3OwnersForget(obj,ID);
+   if (obj != OBJ_NULL && !Ps3Heredity(obj).heirs)
+      return S_OK;
+#endif
    if (obj == OBJ_NULL) 
       pCache->Flush(FLUSH_ALL_OBJS,ID);
    else

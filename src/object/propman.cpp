@@ -18,6 +18,10 @@
 #include <propknow.h>
 #include <tminit.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_own.h>
+#endif
+
 // Must be last header
 #include <dbmem.h>
 
@@ -292,10 +296,38 @@ STDMETHODIMP cPropertyManager::Notify(ePropertyNotifyMsg msg, PropNotifyData dat
                           (nmsg == kObjNotifyLoadObj)     ? load_obj_       :
                                                            sort_order_; 
    
+#ifdef DARK_PLATFORM_PS3
+   if (nmsg == kObjNotifyDelete)
+   {
+      // Only the properties that the object has a value of.
+      const ObjID obj = (ObjID)(intptr_t)data;
+      for (int i = 0; i < propids.Size(); i++)
+         if (Ps3MayHaveValue(obj,propids[i]) || Ps3IsToldAlways(propids[i]))
+            props_[propids[i]]->Notify(msg,data);
+      return S_OK;
+   }
+#endif
    for (int i = 0; i < propids.Size(); i++)
    {
       props_[propids[i]]->Notify(msg,data); 
    }
+#ifdef DARK_PLATFORM_PS3
+   if (nmsg == kObjNotifyReset)
+   {
+      // What is loaded later is entered by cStoredProperty::read_obj().
+      Ps3OwnForgetValues();
+      for (int i = 0; i < propids.Size(); i++)
+      {
+         IProperty* prop = props_[propids[i]];
+         sPropertyObjIter iter;
+         ObjID obj;
+         prop->IterStart(&iter);
+         while (prop->IterNext(&iter,&obj))
+            Ps3HasValue(obj,propids[i]);
+         prop->IterStop(&iter);
+      }
+   }
+#endif
    return S_OK;
 }
 

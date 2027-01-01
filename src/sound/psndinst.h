@@ -21,6 +21,9 @@
 #include <appsfx.h>
 #include <roomsys.h>
 #include <roompa.h>
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_rooms.h>
+#endif
 
 #include <psndinfo.h>
 
@@ -104,6 +107,18 @@ public:
 
    void BumpActiveSound(cPlayerSoundList *pPlayerList);
 
+#ifdef DARK_PLATFORM_PS3
+   // What PortalsCallback() goes by
+   sPs3SoundReach Reach() const
+   {
+      sPs3SoundReach reach = {m_MaxDistance, m_roomNoBlock1, m_roomNoBlock2, m_pNotice != NULL};
+      return reach;
+   }
+
+   // FALSE: cAIManager::NotifySound() would do nothing, however the sound gets there.
+   BOOL MayNotice(ObjID creature, const mxs_vector &place) const;
+#endif
+
    void SetupPlayerSoundListCallbacks (cPlayerSoundList* pCurPlayerList);
    BOOL PlaySoundList (cPlayerSoundList* pCurPlayerList);
 
@@ -128,6 +143,9 @@ protected:
    sfx_parm   *m_pParms;         // Parameters from schema system
 
    ObjID       m_SchemaID;       // ObjID of the schema
+#ifdef DARK_PLATFORM_PS3
+   const struct sAISoundType *m_pNotice; // What the sound means to creatures, NULL: nothing
+#endif
 
    void       *m_Data;           // Any data that wants to be propagated too
 

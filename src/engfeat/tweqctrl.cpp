@@ -153,7 +153,7 @@ inline static BOOL check_basics(sTweqBaseConfig *cfg, ObjID obj)
 // does sim and on screen testing, for now
 // Also checks whether this is a network proxy, and we're not supposed
 // to affect it.
-static BOOL tweq_process_needed(sTweqBaseConfig *cfg, ObjID obj)
+static BOOL is_tweq_process_needed(sTweqBaseConfig *cfg, ObjID obj)
 {
    if (cfg->flg_anim&(TWEQ_AC_SIMRADSM|TWEQ_AC_SIMRADLG))
    {  // have to get our pos, grim
@@ -181,6 +181,18 @@ static BOOL tweq_process_needed(sTweqBaseConfig *cfg, ObjID obj)
 #endif
    }
    return simple_process_needed(cfg,obj);
+}
+
+// Set when the tweq at hand has something to do in this frame. If it has not, because its object is
+// too far away or nobody sees it, nothing has changed
+static BOOL tweq_has_run;
+
+static BOOL tweq_process_needed(sTweqBaseConfig *cfg, ObjID obj)
+{
+   if (!is_tweq_process_needed(cfg,obj))
+      return FALSE;
+   tweq_has_run=TRUE;
+   return TRUE;
 }
 
 // call on an object you have decided is done tweq'ing
@@ -459,7 +471,7 @@ int processTweqJoints(ObjID obj, void *state, int ms)
                   break;
             }
       }
-      if (!no_update)
+      if (!no_update && tweq_has_run)
          ObjSetJointPos(obj,use_parms);
       if (jnt_cfg->primary_joint)  // copy back into primary state
          jnt_state->state=jnt_state->jnt_flgs[jnt_cfg->primary_joint-1];
@@ -515,7 +527,7 @@ int processTweqLock(ObjID obj, void *state, int ms)
          rv=tweq_test_haltkill(&lock_cfg->cfg);
          no_update=tweq_halt_is_killtype(rv);
       }
-      if (!no_update)
+      if (!no_update && tweq_has_run)
          ObjSetJointPos(obj,use_parms);
    }
    else
@@ -911,14 +923,18 @@ static enum eTweqType cur_type;
 // hmmm... maybe this should be a #define
 // especially as we want the flags field to know if we are a sim object, and should filter on were
 //   we drawn in the world... hmmm....
+// Returns whether the property's listeners have to be told: most tweqs of a level are off or have
+// nothing to do, and nothing changes for them
 static BOOL actOnObj(ObjID obj, sTweqBaseState *state, int (*process_call)(ObjID obj, void *data, int ms))
 {
-   BOOL remains=TRUE; // is the obj still around
+   BOOL remains=FALSE; // has it run, and is the obj still around
    
    if (!OBJ_IS_ABSTRACT(obj))
       if (state->flg_anim&TWEQ_AS_ONOFF)   // if we are off, dont run
       {
+         tweq_has_run=FALSE;
          int rv=(*process_call)(obj,state,cur_ms);
+         remains=tweq_has_run || rv!=TWEQ_STATUS_QUO;
          if (rv!=TWEQ_STATUS_QUO)
          {
             if (rv==TWEQ_HALT_STOP)

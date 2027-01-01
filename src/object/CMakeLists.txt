@@ -53,6 +53,10 @@ set(dark_object_sources
   trcachui.cpp
 )
 
+if(PS3)
+  list(APPEND dark_object_sources ${PS3_ENGINE_DIR}/ps3_donors.cpp ${PS3_ENGINE_DIR}/ps3_own.cpp)
+endif()
+
 target_sources(dark_game_core PRIVATE ${dark_object_sources})
 if(TARGET dark_dromed_core)
   target_sources(dark_dromed_core PRIVATE ${dark_object_sources})

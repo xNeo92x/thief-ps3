@@ -33,6 +33,7 @@ mps_component_xlat_callback_func mp_capture_component_xlat_func=mp_default_captu
 mps_component_rot_callback_func mp_capture_component_rot_func=mp_default_capture_comp_rot_func;
 mps_root_rot_callback_func mp_capture_root_rot_func=mp_default_capture_root_rot_func;
 mps_rot_filter_callback mp_rot_filter_callback=NULL;
+mps_frame_callback_func mp_capture_frame_func=NULL;
 
 mps_motion_state_callback mp_motion_start_callback=NULL;
 mps_motion_state_callback mp_motion_end_callback=NULL;
@@ -733,6 +734,11 @@ void mp_set_capture_callbacks(mps_component_xlat_callback_func xfunc,mps_compone
    mp_capture_component_xlat_func=xfunc;
    mp_capture_component_rot_func=rfunc;
    mp_capture_root_rot_func=bfunc;
+}
+
+void mp_set_frame_callback(mps_frame_callback_func func)
+{
+   mp_capture_frame_func=func;
 }
 
 //

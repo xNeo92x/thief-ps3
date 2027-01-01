@@ -7,6 +7,7 @@
 #include "ps3_render.h"
 
 #include <ps3_base.h>
+#include <ps3_small.h>
 #include <ps3_thread.h>
 
 #include <algorithm>
@@ -214,7 +215,7 @@ int PlatformReadKey(void)
 
 size_t PlatformAllocationSize(void *allocation)
 {
-   return allocation ? malloc_usable_size(allocation) : 0;
+   return allocation ? Ps3BlockSize(allocation) : 0;
 }
 
 void PlatformHeapCheck(void)

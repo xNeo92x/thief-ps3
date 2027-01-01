@@ -143,7 +143,7 @@ const char * AIGetSpeedName(eAISpeed speed)
 
 eAISpeed AIGetSpeedFromName(const char * pszSpeed)
 {
-   for (int i = 0; i < kAIP_Num; i++)
+   for (int i = 0; i < kAIS_Num; i++)
    {
       if (stricmp(pszSpeed, g_ppszAISpeed[i]) == 0)
          return (eAISpeed)i;

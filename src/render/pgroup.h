@@ -30,7 +30,7 @@ EXTERN void ParticleGroupCleanup();
 
 EXTERN void particle_group_delete(ObjID obj);
 EXTERN void particle_group_update(ObjID obj);
-EXTERN BOOL ParticleGroupSim(ObjID obj);
+EXTERN BOOL ParticleGroupSim(struct st_ParticleGroup *pg);
 EXTERN void ParticleGroupUpdateMode(ObjID obj);
 EXTERN BOOL ParticleGroupShutdown(ObjID obj);
 

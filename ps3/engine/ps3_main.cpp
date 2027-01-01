@@ -5,12 +5,14 @@
 // commands=... with console commands for the first frame (ps3_events.h).
 // USRDIR/once.txt is the same for the next start only (tools/ps3/ps3.py).
 #include "ps3_events.h"
+#include "ps3_ahead.h"
 #include "ps3_files.h"
 
 #include <platform_services.h>
 
 #include <debug_text.h>
 #include <ps3_base.h>
+#include <ps3_small.h>
 #include <ps3_thread.h>
 #include <rsx_device.h>
 
@@ -24,6 +26,8 @@
 #include <vector>
 
 #include <lv2/process.h>
+#include <sys/process.h>
+#include <sys/thread.h>
 
 extern "C" int LGAPI _AppMain(int argc, const char *argv[]);
 
@@ -37,10 +41,12 @@ void Ps3StdioHook(int on);
 namespace
 {
 
-// The engine puts large tables on the stack; the main thread's stack is small.
-constexpr u32 kEngineStack = 4 * 1024 * 1024;
+// The engine puts large tables on the stack; the main thread's stack is small. This one is
+// still there when an error has ended the thread, see ps3_watch.cpp.
+alignas(16) char s_engineStack[4 * 1024 * 1024];
 
 std::vector<std::string> s_arguments;
+volatile bool s_returned;
 
 void ReadArguments(const char *name)
 {
@@ -123,22 +129,59 @@ void ReadInstallPath()
    fclose(file);
 }
 
-void Engine(void *)
+void Engine()
 {
+   Ps3SmallStart();
    std::vector<const char *> arguments;
    for (const std::string &argument : s_arguments)
       arguments.push_back(argument.c_str());
    PlatformDiagnosticsStartSession(arguments[0], (int)arguments.size(), arguments.data());
-   Ps3WatchStart();
+   Ps3WatchStart(s_engineStack);
    const int result = _AppMain((int)arguments.size(), arguments.data());
    Ps3WatchStop();
    Ps3Log("[main] the engine returned %d\n", result);
+   s_returned = true;
+}
+
+void EngineThread(void *)
+{
+   Ps3CallOnStack(Engine, s_engineStack, sizeof(s_engineStack));
+   sysThreadExit(0);
+}
+
+// An error in the engine's thread (an access to memory that does not exist) ends only this
+// thread, and nobody is told. Then nothing of the engine must run any more, not even what it
+// has registered with atexit(): the thread may have held any lock.
+void WaitForEngine(u64 thread)
+{
+   s32 priority;
+   while (!s_returned && sysThreadGetPriority(thread, &priority) == 0)
+      ps3::Sleep(20000);
+   if (!s_returned)
+   {
+      Ps3WatchEnded();
+      Ps3LogShutdown();
+      sysProcessExit(1);
+   }
+   ps3::JoinThread(thread);
+}
+
+// The program ends here, after everything the engine has registered with atexit() and
+// before the destructors of global objects. Those would destroy locks that other
+// threads still wait for, and that never returns. The system takes back everything.
+void Leave()
+{
+   fflush(NULL);
+   Ps3Log("[main] end\n");
+   Ps3LogShutdown();
+   sysProcessExit(0);
 }
 
 } // namespace
 
 int main(int, const char **)
 {
+   atexit(Leave);
    Ps3LogInit(PS3_USR_DIR "/thief.log");
    Ps3StdioHook(1);
    Ps3CrashInit();
@@ -153,6 +196,7 @@ int main(int, const char **)
 
    const u64 start = Ps3Ticks();
    const int files = Ps3FilesInit(PS3_DATA_DIR);
+   Ps3AheadInit();
    Ps3FilesHook();
    Ps3FilesChangeDirectory(PS3_DATA_DIR);
    const char *profile = files > 0 ? GameProfile() : NULL;
@@ -165,16 +209,14 @@ int main(int, const char **)
       setenv("DARK_GAME_PATH", PS3_DATA_DIR, 1);
       setenv("DARK_CONTENT_MODE", "vanilla", 1);
       unsetenv("DARK_CONTENT_PICKER");
-      const u64 thread = ps3::StartThread(Engine, NULL, 1001, kEngineStack, "engine");
+      const u64 thread = ps3::StartThread(EngineThread, NULL, 1001, 64 * 1024, "engine");
       if (thread)
-         ps3::JoinThread(thread);
+         WaitForEngine(thread);
    }
    else
       ShowMessage("The game data is missing.\n\n"
                   "Copy the contents of your Thief Gold folder (cam.cfg, dark.gam,\n"
                   "miss1.mis, RES, ...) to\n\n   " PS3_DATA_DIR "\n\nand start the game again.");
-   Ps3Log("[main] end\n");
-   Ps3LogShutdown();
    return 0;
 }
 

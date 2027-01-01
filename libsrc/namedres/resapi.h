@@ -1093,4 +1093,10 @@ DECLARE_INTERFACE_(IResMemOverride, IUnknown)
 ///////////////////////////////////////////////////////////////////////////////
 #pragma pack(pop)
 
+#ifdef DARK_PLATFORM_PS3
+// Has the beginning of a long sound read, without the game waiting for it.
+// False until it is there.
+bool ResStreamReady(IRes *pRes);
+#endif
+
 #endif /* !__RESAPI_H */

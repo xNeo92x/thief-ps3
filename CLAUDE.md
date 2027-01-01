@@ -24,4 +24,9 @@ work are in `docs/ps3-port.md`; read it first.
   other games or system settings.
 - Start a build on the console only when it shows the XMB. Never restart the
   game while the user is playing; ask first. Watch the temperatures.
+- Test on the real console only, not in an emulator and not with a build for the
+  PC: both differ too often. Keep the output short, and keep the game silent
+  (`ps3.py run` mutes it unless told otherwise).
+- In tests, do what a player would do: look along the way or at the opponent.
+  Strike where somebody can be hit.
 - Answer the user in German; code, documents and commit messages in English.

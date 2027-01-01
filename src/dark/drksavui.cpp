@@ -33,6 +33,10 @@
 
 #include <btffact.h>
 
+#ifdef DARK_PLATFORM_PS3
+#define TagFileOpen BufTagFileOpen // its seeks cost nothing (ps3_vfile.h)
+#endif
+
 #include <dbmem.h>
 
 //============================================================

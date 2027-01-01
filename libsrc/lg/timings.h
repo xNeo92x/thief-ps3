@@ -175,7 +175,22 @@
     #define DECLARE_TSET(name, kind, number)
     #define DECLARE_AUTO_TIMER(name)
     
-    #define AUTO_TIMER(timer)
+    #if defined(PS3_PROFILE) && defined(__cplusplus)
+        // The PS3's profile build shows them among its zones.
+        #include <ps3_profile.h>
+        struct sTimerZone
+        {
+            explicit sTimerZone(const char *name) { Ps3ZoneBegin(name); }
+            ~sTimerZone() { Ps3ZoneEnd(); }
+        };
+        #define AUTO_TIMER(timer)                   const sTimerZone timer##Zone(#timer)
+        #define TIMER_Start(timer)                  Ps3ZoneBegin(#timer)
+        #define TIMER_MarkStop(timer)               Ps3ZoneEndName(#timer)
+    #else
+        #define AUTO_TIMER(timer)
+        #define TIMER_Start(timer)
+        #define TIMER_MarkStop(timer)
+    #endif
 
     #define TIMER_SetName(timer, name)
     #define TIMER_GetName(timer)                    ""
@@ -183,12 +198,10 @@
     #define TIMER_GetResult(timer)                  (-1.0)
     #define TIMER_OutputResult(timer)
     #define TIMER_Clear(timer)
-    #define TIMER_Start(timer)
     #define TIMER_Mark(timer)
     #define TIMER_Mark_(timer, comment)
     #define TIMER_Stop(timer)
     #define TIMER_Stop_(timer, comment)
-    #define TIMER_MarkStop(timer)
     #define TIMER_MarkStop_(timer, comment)
 
     #define TSET_SetName(set, name)

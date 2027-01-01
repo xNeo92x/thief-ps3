@@ -367,7 +367,7 @@ STDMETHODIMP_(cAIAction *) cAIBehaviorSet::CreateGestureAction(eAIGestureType ge
    {
       if (pEnactor->SupportsMotionActions())
       {
-         for (int i = 0; i < sizeof(g_AIGestureMotionTable); i++)
+         for (int i = 0; i < sizeof(g_AIGestureMotionTable) / sizeof(g_AIGestureMotionTable[0]); i++)
          {
             if (g_AIGestureMotionTable[i].type == gesture)
             {

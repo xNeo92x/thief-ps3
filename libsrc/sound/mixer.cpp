@@ -14,6 +14,7 @@
 //
 ////////////////////////////////////////////////////////////////////////
 
+#include <tracy/Tracy.hpp>
 #include <algorithm>
 #include <chrono>
 
@@ -441,6 +442,7 @@ STDMETHODIMP_(void) cSndMixer::Update()
    DoTrace( NULL, kSndMixerUpdateStart );
    // find out who is done
    {
+      ZoneScopedN("Sound: finished");
       MIXER_MUTEX;
       CleanUpFinishedSamples();
    }
@@ -456,6 +458,7 @@ STDMETHODIMP_(void) cSndMixer::Update()
 #endif      
    } else {
       // threading is off - do stream update ourselves
+      ZoneScopedN("Sound: streams");
       CheckStreams();
    }
 

@@ -27,6 +27,11 @@
 #include <aiutils.h>
 #include <rpaths.h>
 
+#ifdef __PS3__
+#include <ps3_base.h>
+#include <ps3_paths.h>
+#endif
+
 ///////////////////
 
 #include <dbmem.h>
@@ -278,6 +283,9 @@ static inline float CellDistToPoint(tAIPathCellID cellId, const mxs_vector *pLoc
    mxs_vector EdgeVec;
    mxs_vector VertToPoint;
 
+   // The height doesn't count, but mx_mag2_vec() in CalcDist2ToEdge() reads it.
+   EdgeVec.z = VertToPoint.z = 0;
+
    float fClosestDist2 = 999999;
    float fDist2;
 
@@ -358,6 +366,9 @@ static IAIPath * AIPathfindNearInternal(const mxs_vector & fromLocation, tAIPath
    sAIPathCell * pCell;
    sAIPathCell * pNewCell;
    tAIPathCellID i;
+#ifdef __PS3__
+   unsigned long long searchStart;
+#endif
 
 #if 0
    AISpewPathFind (("AIPathFind: request [%g, %g, %g] ---> [%g, %g, %g]\n",
@@ -438,6 +449,17 @@ static IAIPath * AIPathfindNearInternal(const mxs_vector & fromLocation, tAIPath
    //       inOpenList == 0  means bestCostToReach is valid, but cell not in openList
    //       inOpenList == n > 0 && != uniqueID means bestCostToReach is invalid, never in openList this pathfind request
    //       inOpenList == uniqueID means bestCostToReach is valid, and the cell is in the openList
+
+#ifdef __PS3__
+   if (g_ps3Paths == kPs3PathsNew)
+   {
+      TIMER_MarkStop(AI_PF_Setup);
+      if (!Ps3FindPath(startCell, endCell, toLocation, OkBits, pControl, CellDistToPoint, fDist))
+         goto fail_retry;
+      goto make_path;
+   }
+   searchStart = Ps3Ticks();
+#endif
 
    TIMER_Start(AI_PF_Init);
 
@@ -586,6 +608,12 @@ static IAIPath * AIPathfindNearInternal(const mxs_vector & fromLocation, tAIPath
          g_AIPathDB.Unmark(bestNode);
       }
 
+#ifdef __PS3__
+      g_AIPathDB.MarkEnd();
+      Ps3CheckPath(bestNode == endCell, Ps3Ticks() - searchStart, startCell, endCell, toLocation, OkBits,
+                   pControl, CellDistToPoint, fDist);
+      g_AIPathDB.MarkBegin();
+#endif
       if (bestNode != endCell)
       {
          g_AIPathDB.MarkEnd();
@@ -595,6 +623,9 @@ static IAIPath * AIPathfindNearInternal(const mxs_vector & fromLocation, tAIPath
 
    g_AIPathDB.MarkEnd();
 
+#ifdef __PS3__
+make_path:
+#endif
    {
    // make the final path
    ///////////////////////////////////////
@@ -704,6 +735,9 @@ static IAIPath * AIPathfindInternal(const mxs_vector & fromLocation, tAIPathCell
    sAIPathCell * pCell;
    sAIPathCell * pNewCell;
    tAIPathCellID i;
+#ifdef __PS3__
+   unsigned long long searchStart;
+#endif
    int           j;
 
 #if 0
@@ -791,6 +825,17 @@ static IAIPath * AIPathfindInternal(const mxs_vector & fromLocation, tAIPathCell
    //       inOpenList == 0  means bestCostToReach is valid, but cell not in openList
    //       inOpenList == n > 0 && != uniqueID means bestCostToReach is invalid, never in openList this pathfind request
    //       inOpenList == uniqueID means bestCostToReach is valid, and the cell is in the openList
+
+#ifdef __PS3__
+   if (g_ps3Paths == kPs3PathsNew)
+   {
+      TIMER_MarkStop(AI_PF_Setup);
+      if (!Ps3FindPath(startCell, endCell, toLocation, OkBits, pControl))
+         goto fail_retry;
+      goto make_path;
+   }
+   searchStart = Ps3Ticks();
+#endif
 
    TIMER_Start(AI_PF_Init);
 
@@ -927,6 +972,12 @@ static IAIPath * AIPathfindInternal(const mxs_vector & fromLocation, tAIPathCell
          g_AIPathDB.Unmark(bestNode);
       }
 
+#ifdef __PS3__
+      g_AIPathDB.MarkEnd();
+      Ps3CheckPath(bestNode == endCell, Ps3Ticks() - searchStart, startCell, endCell, toLocation, OkBits,
+                   pControl);
+      g_AIPathDB.MarkBegin();
+#endif
       if (bestNode != endCell)
       {
          g_AIPathDB.MarkEnd();
@@ -936,6 +987,9 @@ static IAIPath * AIPathfindInternal(const mxs_vector & fromLocation, tAIPathCell
 
    g_AIPathDB.MarkEnd();
 
+#ifdef __PS3__
+make_path:
+#endif
    {
    // make the final path
    ///////////////////////////////////////

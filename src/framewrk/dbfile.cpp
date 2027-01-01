@@ -139,6 +139,19 @@ struct sCompatibilityChunk
 };
 
 static std::vector<sCompatibilityChunk> gCompatibilityChunks;
+#ifdef DARK_PLATFORM_PS3
+// The labels of the chunks as numbers, so that not all of the 1,700 chunks have to be read from memory
+// whenever one of them is opened or closed.
+static std::vector<ulong> gCompatibilityNumbers;
+
+static ulong label_number(const TagFileTag* tag)
+{
+   ulong number = 0;
+   for (const char* c = tag->label; *c; ++c)
+      number = number * 31 + (uchar)*c;
+   return number;
+}
+#endif
 static std::vector<ITagFile*> gCompatibilitySources;
 static ITagFile* gCompatibilitySource = NULL;
 static ulong gCompatibilityFiletype = 0;
@@ -176,6 +189,9 @@ static void clear_compatibility_state()
       gCompatibilitySources[i]->Release();
    gCompatibilitySources.clear();
    gCompatibilityChunks.clear();
+#ifdef DARK_PLATFORM_PS3
+   gCompatibilityNumbers.clear();
+#endif
    gCompatibilityRecordTails.clear();
 }
 
@@ -192,8 +208,15 @@ static const char* compatibility_status_name(eDBCompatibilityStatus status)
 
 static sCompatibilityChunk* find_compatibility_chunk(const TagFileTag* tag)
 {
+#ifdef DARK_PLATFORM_PS3
+   const ulong number = label_number(tag);
+#endif
    for (int i = (int)gCompatibilityChunks.size() - 1; i >= 0; --i)
    {
+#ifdef DARK_PLATFORM_PS3
+      if (gCompatibilityNumbers[i] != number)
+         continue;
+#endif
       sCompatibilityChunk& chunk = gCompatibilityChunks[i];
       if (!strcmp(chunk.tag.label,tag->label) &&
           ((!gCompatibilitySaveMask && chunk.source == gCompatibilitySource &&
@@ -517,12 +540,17 @@ static void LGAPI compatibility_block_observer(ITagFile* file,
 
 static void inventory_compatibility_chunks(ITagFile* file, ulong filetype)
 {
+   ZoneScopedN("List of the blocks");
    cAutoIPtr<ITagFileIter> iter = file->Iterate();
    if (!iter)
       return;
 
 #ifdef EDITOR
    const BOOL retainSourceBytes = TRUE;
+#elif defined(DARK_PLATFORM_PS3)
+   // The port runs the original game only, and there is a codec for every block of its saved games.
+   // Copies of all of them would take up to 10 MB until the next mission.
+   const BOOL retainSourceBytes = FALSE;
 #else
    static const TagFileTag saveDescTag = { "SAVEDESC" };
    // A mission save is a self-contained state snapshot.  Keep its source
@@ -548,8 +576,15 @@ static void inventory_compatibility_chunks(ITagFile* file, ulong filetype)
    {
       const TagFileTag* tag = iter->Tag();
       BOOL merged = FALSE;
+#ifdef DARK_PLATFORM_PS3
+      const ulong number = label_number(tag);
+#endif
       for (size_t i = 0; i < gCompatibilityChunks.size(); ++i)
       {
+#ifdef DARK_PLATFORM_PS3
+         if (gCompatibilityNumbers[i] != number)
+            continue;
+#endif
          if (gCompatibilityChunks[i].source == file &&
              !strcmp(gCompatibilityChunks[i].tag.label,tag->label))
          {
@@ -652,10 +687,15 @@ static void inventory_compatibility_chunks(ITagFile* file, ulong filetype)
          file->CloseBlock();
       }
       gCompatibilityChunks.push_back(chunk);
+#ifdef DARK_PLATFORM_PS3
+      gCompatibilityNumbers.push_back(number);
+#endif
 
       if (!gDBSourceTargetFrozen)
       {
          BOOL updated = FALSE;
+#ifndef DARK_PLATFORM_PS3
+         // Without the editor both lists always have the same blocks, and this one is new.
          for (size_t formatIndex = 0;
               formatIndex < gDBSourceFormat.size(); ++formatIndex)
          {
@@ -670,6 +710,7 @@ static void inventory_compatibility_chunks(ITagFile* file, ulong filetype)
                break;
             }
          }
+#endif
          if (!updated)
          {
             sDBSourceFormatChunk format = {};
@@ -686,12 +727,18 @@ static void inventory_compatibility_chunks(ITagFile* file, ulong filetype)
 
 static void report_compatibility_chunks(const char* phase)
 {
+   ZoneScopedN("Report about the blocks");
    unsigned decoded = 0;
    unsigned prefixDecoded = 0;
    unsigned rawPreserved = 0;
    unsigned unclassified = 0;
    unsigned explicitProblems = 0;
+#ifdef DARK_PLATFORM_PS3
+   // 1,300 lines for each mission would only fill the console's disk and the log.
+   FILE* report = NULL;
+#else
    FILE* report = fopen("mission_compatibility.log","a");
+#endif
    if (report)
       fprintf(report,"Compatibility report: %s\n",phase);
    mprintf("Compatibility report: %s\n",phase);
@@ -708,6 +755,9 @@ static void report_compatibility_chunks(const char* phase)
          case kDBCompatRawPreserved:  ++rawPreserved; break;
          default:                     ++unclassified; break;
       }
+#ifdef DARK_PLATFORM_PS3
+      if (chunk.detail[0])
+#endif
       mprintf("  %-12s %u.%u %-14s %u bytes%s%s\n",
               chunk.tag.label,chunk.version.major,chunk.version.minor,
               compatibility_status_name(chunk.status),(unsigned)chunk.size,
@@ -748,9 +798,10 @@ static void report_compatibility_chunks(const char* phase)
       snprintf(diagnostic,sizeof(diagnostic),
                "%s compatibility inventory: %u decoded, %u prefix-decoded, "
                "%u raw-preserved, %u generic/unclassified; %u explicit "
-               "problem%s (full inventory: mission_compatibility.log)",
+               "problem%s%s",
                phase,decoded,prefixDecoded,rawPreserved,unclassified,
-               explicitProblems,explicitProblems == 1 ? "" : "s");
+               explicitProblems,explicitProblems == 1 ? "" : "s",
+               report ? " (full inventory: mission_compatibility.log)" : "");
       diagnostic[sizeof(diagnostic)-1] = '\0';
       MissionDiagnosticsIssue(explicitProblems ? "ERROR" :
          (prefixDecoded || rawPreserved ? "WARN" : "INFO"),

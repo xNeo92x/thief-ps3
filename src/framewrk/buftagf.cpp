@@ -14,6 +14,8 @@
 #include <stdint.h>
 #include <limits.h>
 #include <string.h>
+#include <algorithm>
+#include <vector>
 #include <cfgdbg.h>
 #include <platform_services.h>
 #include <dataguard.h>
@@ -35,6 +37,10 @@
 //
 // Yet another memory file! No write support, very specialized, open is very very expensive
 //
+
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_vfile.h>
+#else
 
 #define kMinSysMem (64*1024*1024)
 #define kMinSize (256*1024)
@@ -214,6 +220,8 @@ int vfclose(VFILE * pVFile)
    return result;
 }
 
+#endif // DARK_PLATFORM_PS3
+
 ///////////////////////////////////////////////////////////////////////////////
 
 
@@ -314,6 +322,9 @@ bool BufTagFileTable::Read(VFILE* file, uint64_t fileSize,
           Search(&e.key) != NULL)
          return false;
 
+#ifndef DARK_PLATFORM_PS3
+      // On the PS3 that would be up to 1,800 times to the block and back on the disk. OpenBlock() looks
+      // at the header as well.
       int64_t directoryPosition = vftell64(file);
       BufTagFileBlockHeader header;
       if (directoryPosition < 0 || vfseek64(file,e.offset,SEEK_SET) != 0 ||
@@ -322,6 +333,7 @@ bool BufTagFileTable::Read(VFILE* file, uint64_t fileSize,
           memcmp(&header.tag,&e.key,sizeof(e.key)) != 0 ||
           vfseek64(file,directoryPosition,SEEK_SET) != 0)
          return false;
+#endif
 
       BufTagTableEntry *entry = new BufTagTableEntry(e);
       if (!Insert(entry))
@@ -465,7 +477,12 @@ STDMETHODIMP_(ulong) BufTagFileBase::TellFromEnd()
 
 class cBufTagIter : public ITagFileIter 
 {
+#ifdef DARK_PLATFORM_PS3
+   std::vector<const BufTagTableEntry*> Sorted;
+   size_t At;
+#else
    tHashSetHandle Idx;
+#endif
    BufTagFileTable& Table;
    const BufTagTableEntry* Entry;
 
@@ -480,9 +497,33 @@ public:
 
    DECLARE_UNAGGREGATABLE(); 
 
+#ifdef DARK_PLATFORM_PS3
+   // In the order in which the blocks are in the file. Who reads them all does not send the disk's heads
+   // to and fro.
+   STDMETHOD(Start)()
+   {
+      tHashSetHandle handle;
+      Sorted.clear();
+      for (const BufTagTableEntry* e = Table.GetFirst(handle); e != NULL; e = Table.GetNext(handle))
+         Sorted.push_back(e);
+      std::sort(Sorted.begin(),Sorted.end(),
+         [](const BufTagTableEntry* a, const BufTagTableEntry* b) { return a->offset < b->offset; });
+      At = 0;
+      Entry = Sorted.empty() ? NULL : Sorted[0];
+      return S_OK;
+   }
+   STDMETHOD(Next)()
+   {
+      if (At < Sorted.size())
+         ++At;
+      Entry = At < Sorted.size() ? Sorted[At] : NULL;
+      return S_OK;
+   }
+#else
    STDMETHOD(Start)() { Entry = Table.GetFirst(Idx); return S_OK; }; 
-   STDMETHOD_(BOOL,Done)() { return Entry == NULL; }; 
    STDMETHOD(Next)() { Entry = Table.GetNext(Idx); return S_OK; }; 
+#endif
+   STDMETHOD_(BOOL,Done)() { return Entry == NULL; }; 
 
    STDMETHOD_(const TagFileTag*,Tag)() { return (Entry) ? &Entry->key : NULL; } ; 
 };

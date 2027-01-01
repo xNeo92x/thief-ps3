@@ -5,6 +5,7 @@
 
 // $Header: r:/t2repos/thief2/src/object/relation.cpp,v 1.45 1999/08/31 14:40:15 Justin Exp $
 
+#include <tracy/Tracy.hpp>
 #include <relatio_.h>
 #include <relinver.h>
 #include <linkint.h>
@@ -32,6 +33,11 @@
 
 #ifndef SHIP
 #include <mprintf.h>
+#endif
+
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_profile.h>
+#include <ps3_own.h>
 #endif
 
 // Must be last header
@@ -352,6 +358,9 @@ STDMETHODIMP_(LinkID) cStandardRelation::AddFull(ObjID source, ObjID dest, void*
    Assert_(source != OBJ_NULL && dest != OBJ_NULL); 
 
    sLink link = { source, dest, ID}; 
+#ifdef DARK_PLATFORM_PS3
+   Ps3HasLink(source,dest,ID);
+#endif
    LinkID id = Store->Add(&link);
    eRelationListenMsg msg = kListenLinkBirth;
 
@@ -438,6 +447,12 @@ void* cStandardRelation::GetData(LinkID id)
 
 STDMETHODIMP_(ILinkQuery*) cStandardRelation::Query(ObjID source, ObjID dest) const
 {
+#ifdef DARK_PLATFORM_PS3
+   PS3_COUNT("Links: query");
+   if ((source != LINKOBJ_WILDCARD && !Ps3MayHaveLinkFrom(source,ID)) ||
+       (dest != LINKOBJ_WILDCARD && !Ps3MayHaveLinkTo(dest,ID)))
+      return CreateEmptyLinkQuery();
+#endif
    int qcase = kRelationNoneKnown;
    if (source != LINKOBJ_WILDCARD)
       qcase |= kRelationSourceKnown;
@@ -446,6 +461,24 @@ STDMETHODIMP_(ILinkQuery*) cStandardRelation::Query(ObjID source, ObjID dest) co
 
    return DB[qcase]->Query(source,dest,ID);
 }
+
+#ifdef DARK_PLATFORM_PS3
+static uint64_t links_number(ILinkStore* store, RelationID id)
+{
+   uint64_t number = 1;
+   ILinkQuery* q = store->GetAll(id);
+   for (; !q->Done(); q->Next())
+   {
+      sLink link;
+      q->Link(&link);
+      number = (number ^ (uint32_t)q->ID()) * 1099511628211u;
+      number = (number ^ (uint32_t)link.source) * 1099511628211u;
+      number = (number ^ (uint32_t)link.dest) * 1099511628211u;
+   }
+   SafeRelease(q);
+   return number;
+}
+#endif
 
 STDMETHODIMP cStandardRelation::Notify(eRelationNotifyMsg msg, RelationNotifyData data)
 {
@@ -456,6 +489,9 @@ STDMETHODIMP cStandardRelation::Notify(eRelationNotifyMsg msg, RelationNotifyDat
    {
       case kObjNotifyDelete:
       {
+#ifdef DARK_PLATFORM_PS3
+         const unsigned entered = g_ps3LinksEntered;
+#endif
          ILinkQuery* q = Query(info.obj,LINKOBJ_WILDCARD);
          for (; !q->Done(); q->Next())
          {
@@ -469,6 +505,11 @@ STDMETHODIMP cStandardRelation::Notify(eRelationNotifyMsg msg, RelationNotifyDat
             Remove(q->ID());
          }
          SafeRelease(q);
+#ifdef DARK_PLATFORM_PS3
+         // None is left, unless a listener has added some.
+         if (entered == g_ps3LinksEntered)
+            Ps3HasNoLinks(info.obj,ID);
+#endif
 
       }
       break;
@@ -478,11 +519,15 @@ STDMETHODIMP cStandardRelation::Notify(eRelationNotifyMsg msg, RelationNotifyDat
 
          // Do the datastore first, accounting for clunky 
          // implementations that run queries...
+         ZoneScopedN("Links: reset");
          DataStore->Reset(ID);
 
          for (int i = 0; i < DB.Size(); i++) 
             DB[i]->Reset(ID);
          Store->Reset(ID);
+#ifdef DARK_PLATFORM_PS3
+         Entered = 0;
+#endif
 
       } 
       break;
@@ -498,13 +543,39 @@ STDMETHODIMP cStandardRelation::Notify(eRelationNotifyMsg msg, RelationNotifyDat
       case kObjNotifyLoad:
          if (!(Desc.flags & kRelationTransient))
          {
-            Store->Load(ID,(IUnknown*)info.db.load,msg);
-            DataStore->Load(ID,(IUnknown*)info.db.load,msg);
+            {
+               ZoneScopedN("Links: load");
+               Store->Load(ID,(IUnknown*)info.db.load,msg);
+            }
+            {
+               ZoneScopedN("Links: load data");
+               DataStore->Load(ID,(IUnknown*)info.db.load,msg);
+            }
+#ifdef DARK_PLATFORM_PS3
+            ZoneScopedN("Links: enter");
+            ILinkQuery* q = Store->GetAll(ID);
+            for (; !q->Done(); q->Next())
+            {
+               sLink link;
+               q->Link(&link);
+               Ps3HasLink(link.source,link.dest,ID);
+            }
+            SafeRelease(q);
+#endif
          }
          break;
 
       case kObjNotifyPostLoad:
       {
+         ZoneScopedN("Links: after loading");
+#ifdef DARK_PLATFORM_PS3
+         // This message comes up to four times while a game is loaded. To enter a link that is there already
+         // takes a search through all links of its object.
+         const uint64_t number = links_number(Store,ID);
+         if (number == Entered)
+            break;
+         Entered = number;
+#endif
          ILinkQuery* q = Store->GetAll(ID);
          for (; !q->Done(); q->Next())
          {
@@ -802,6 +873,10 @@ IRelation* CreateCustomRelation(const sRelationDesc* desc, const sRelationDataDe
    cLinkQueryDatabaseSet DB(me.DBs[0],me.DBs[1],me.DBs[2],me.DBs[3]);
 
    IRelation* result = new cStandardRelation(*desc,*datadesc,me.store,DB,me.datastore);
+#ifdef DARK_PLATFORM_PS3
+   if (custom->store == NULL)
+      Ps3RelationKnown(result->GetID());
+#endif
    SafeRelease(me.store);
    SafeRelease(me.DBs[0]);
 

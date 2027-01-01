@@ -44,6 +44,11 @@ struct sAISoundTweaks
 
 extern sAISoundTweaks * g_pAISoundTweaks;
 
+#ifdef DARK_PLATFORM_PS3
+// cAISenses::Hears() never hears a sound of this kind from further away.
+float AIHearingRange(ObjID obj, const sAISoundType * pType);
+#endif
+
 ///////////////////////////////////////////////////////////////////////////////
 
 typedef unsigned eAISoundConcept;

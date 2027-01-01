@@ -1,6 +1,7 @@
 // Portable IA-32 interpreter for legacy OSM modules.
 
 #include <osm_emu/osm32cpu.h>
+#include <osm_emu/osm32core.h>
 
 #include <algorithm>
 #include <cmath>
@@ -66,6 +67,7 @@ int32_t Sign8(uint8_t value)
 
 } // namespace
 
+
 namespace osm32
 {
 
@@ -80,59 +82,54 @@ sCpuState::sCpuState()
    memset(x87, 0, sizeof(x87));
 }
 
-const cMemory::sRegion *cMemory::Find(uint32_t address, size_t size,
-                                      unsigned access) const
+cMemory::cMemory()
+ : m_log(0)
 {
-   const uint64_t end = static_cast<uint64_t>(address) + size;
-   if (end > 0x100000000ull)
-      return 0;
-   for (size_t i = 0; i < m_regions.size(); ++i)
+   for (unsigned i = 0; i < 16; ++i)
    {
-      const sRegion &region = m_regions[i];
-      if (address >= region.base && end <= region.end &&
-          (region.access & access) == access)
-         return &region;
+      m_regions[i].size = 0;
+      m_regions[i].access = 0;
+      SetSlot(i, 0);
    }
-   return 0;
 }
 
-cMemory::sRegion *cMemory::Find(uint32_t address, size_t size, unsigned access)
+void cMemory::SetSlot(unsigned index, uint32_t base)
 {
-   return const_cast<sRegion *>(
-      static_cast<const cMemory *>(this)->Find(address, size, access));
+   sRegion &region = m_regions[index];
+   sSlot &slot = m_slots[index];
+   slot.bytes = region.size ? &region.bytes[0] : 0;
+   // Without a region every address is far above last.
+   slot.base = region.size ? base : (index ^ 8) << 28;
+   slot.last = region.size >= 4 ? region.size - 4 : 0;
 }
+
+// Behind the end of each region are some bytes that do not belong to it, for
+// the core, which checks only the lowest of several registers on the stack.
+static const uint32_t kPadding = 16;
 
 bool cMemory::Map(uint32_t base, uint32_t size, unsigned access,
                   std::string *error)
 {
    if (!size)
       return Fail(error, "cannot map an empty guest region");
-   const uint64_t end = static_cast<uint64_t>(base) + size;
-   if (end > 0x100000000ull)
-      return Fail(error, "guest region wraps the 32-bit address space");
+   const unsigned index = base >> 28;
+   if (size > 0x10000000u - (base & 0x0fffffffu))
+      return Fail(error, "guest region does not fit into its address range");
+   sRegion &region = m_regions[index];
+   if (region.size)
+      return Fail(error, "guest memory regions overlap");
 
-   for (size_t i = 0; i < m_regions.size(); ++i)
-      if (base < m_regions[i].end && end > m_regions[i].base)
-         return Fail(error, "guest memory regions overlap");
-
-   sRegion region;
-   region.base = base;
-   region.end = end;
-   region.access = access;
    try
    {
-      region.bytes.assign(size, 0);
-      m_regions.push_back(std::move(region));
+      region.bytes.assign(static_cast<size_t>(size) + kPadding, 0);
    }
    catch (...)
    {
       return Fail(error, "cannot allocate guest memory");
    }
-
-   std::sort(m_regions.begin(), m_regions.end(),
-      [](const sRegion &left, const sRegion &right) {
-         return left.base < right.base;
-      });
+   region.size = size;
+   region.access = access;
+   SetSlot(index, base);
    if (error)
       error->clear();
    return true;
@@ -140,36 +137,45 @@ bool cMemory::Map(uint32_t base, uint32_t size, unsigned access,
 
 bool cMemory::Grow(uint32_t base, uint32_t size, std::string *error)
 {
-   for (size_t i = 0; i < m_regions.size(); ++i)
+   const unsigned index = base >> 28;
+   sRegion &region = m_regions[index];
+   if (!region.size || m_slots[index].base != base)
+      return Fail(error, "unknown guest region");
+   if (size < region.size || size > 0x10000000u - (base & 0x0fffffffu))
+      return Fail(error, "guest region cannot be enlarged");
+   try
    {
-      sRegion &region = m_regions[i];
-      if (region.base != base)
-         continue;
-      const uint64_t end = static_cast<uint64_t>(base) + size;
-      if (end < region.end || end > 0x100000000ull ||
-          (i + 1 < m_regions.size() && end > m_regions[i + 1].base))
-         return Fail(error, "guest region cannot be enlarged");
-      try
-      {
-         region.bytes.resize(size, 0);
-      }
-      catch (...)
-      {
-         return Fail(error, "cannot allocate guest memory");
-      }
-      region.end = end;
-      return true;
+      region.bytes.resize(static_cast<size_t>(size) + kPadding, 0);
    }
-   return Fail(error, "unknown guest region");
+   catch (...)
+   {
+      return Fail(error, "cannot allocate guest memory");
+   }
+   region.size = size;
+   SetSlot(index, base);
+   return true;
+}
+
+bool cMemory::GetRegion(uint32_t address, unsigned access,
+                        const uint8_t **bytes, uint32_t *base,
+                        uint32_t *size) const
+{
+   if (!Place(address, 1, access))
+      return false;
+   const unsigned index = address >> 28;
+   *bytes = m_slots[index].bytes;
+   *base = m_slots[index].base;
+   *size = m_regions[index].size;
+   return true;
 }
 
 bool cMemory::Load(uint32_t address, const void *source, size_t size,
                    std::string *error)
 {
-   sRegion *region = Find(address, size, 0);
-   if (!region)
+   uint8_t *p = Place(address, size, 0);
+   if (!p)
       return FailAddress(error, "guest load targets unmapped memory at", address);
-   memcpy(&region->bytes[address - region->base], source, size);
+   memcpy(p, source, size);
    return true;
 }
 
@@ -181,117 +187,127 @@ bool cMemory::LoadVector(uint32_t address, const float source[3],
    {
       uint32_t bits;
       memcpy(&bits, &source[i], sizeof(bits));
-      for (unsigned j = 0; j < 4; ++j)
-         bytes[i * 4 + j] = static_cast<uint8_t>(bits >> (j * 8));
+      Put32(bytes + i * 4, bits);
    }
    return Load(address, bytes, sizeof(bytes), error);
 }
 
 bool cMemory::Read8(uint32_t address, uint8_t *value, std::string *error) const
 {
-   const sRegion *region = Find(address, 1, kMemRead);
-   if (!region)
+   const uint8_t *p = Place(address, 1, kMemRead);
+   if (!p)
       return FailAddress(error, "guest read fault at", address);
-   *value = region->bytes[address - region->base];
+   *value = *p;
    return true;
 }
 
 bool cMemory::Read16(uint32_t address, uint16_t *value, std::string *error) const
 {
-   const sRegion *region = Find(address, 2, kMemRead);
-   if (!region)
+   const uint8_t *p = Place(address, 2, kMemRead);
+   if (!p)
       return FailAddress(error, "guest read fault at", address);
-   const uint8_t *p = &region->bytes[address - region->base];
-   *value = static_cast<uint16_t>(p[0] | (static_cast<uint16_t>(p[1]) << 8));
+   *value = Get16(p);
    return true;
 }
 
 bool cMemory::Read32(uint32_t address, uint32_t *value, std::string *error) const
 {
-   const sRegion *region = Find(address, 4, kMemRead);
-   if (!region)
+   const uint8_t *p = Place(address, 4, kMemRead);
+   if (!p)
       return FailAddress(error, "guest read fault at", address);
-   const uint8_t *p = &region->bytes[address - region->base];
-   *value = static_cast<uint32_t>(p[0]) |
-            (static_cast<uint32_t>(p[1]) << 8) |
-            (static_cast<uint32_t>(p[2]) << 16) |
-            (static_cast<uint32_t>(p[3]) << 24);
+   *value = Get32(p);
    return true;
 }
 
 bool cMemory::Read64(uint32_t address, uint64_t *value, std::string *error) const
 {
-   const sRegion *region = Find(address, 8, kMemRead);
-   if (!region)
+   const uint8_t *p = Place(address, 8, kMemRead);
+   if (!p)
       return FailAddress(error, "guest read fault at", address);
-   const uint8_t *p = &region->bytes[address - region->base];
-   *value = static_cast<uint64_t>(p[0]) |
-            (static_cast<uint64_t>(p[1]) << 8) |
-            (static_cast<uint64_t>(p[2]) << 16) |
-            (static_cast<uint64_t>(p[3]) << 24) |
-            (static_cast<uint64_t>(p[4]) << 32) |
-            (static_cast<uint64_t>(p[5]) << 40) |
-            (static_cast<uint64_t>(p[6]) << 48) |
-            (static_cast<uint64_t>(p[7]) << 56);
+   *value = Get32(p) | static_cast<uint64_t>(Get32(p + 4)) << 32;
    return true;
+}
+
+uint8_t *cMemory::PlaceWrite(uint32_t address, size_t size)
+{
+   uint8_t *p = Place(address, size, kMemWrite);
+   if (p && m_log)
+   {
+      sWrite write;
+      write.bytes = p;
+      write.size = static_cast<unsigned>(size);
+      memcpy(write.before, p, size);
+      m_log->push_back(write);
+   }
+   return p;
 }
 
 bool cMemory::Write8(uint32_t address, uint8_t value, std::string *error)
 {
-   sRegion *region = Find(address, 1, kMemWrite);
-   if (!region)
+   uint8_t *p = PlaceWrite(address, 1);
+   if (!p)
       return FailAddress(error, "guest write fault at", address);
-   region->bytes[address - region->base] = value;
+   *p = value;
+   if (m_log) memcpy(m_log->back().after, p, 1);
    return true;
 }
 
 bool cMemory::Write16(uint32_t address, uint16_t value, std::string *error)
 {
-   sRegion *region = Find(address, 2, kMemWrite);
-   if (!region)
+   uint8_t *p = PlaceWrite(address, 2);
+   if (!p)
       return FailAddress(error, "guest write fault at", address);
-   uint8_t *p = &region->bytes[address - region->base];
-   p[0] = static_cast<uint8_t>(value);
-   p[1] = static_cast<uint8_t>(value >> 8);
+   Put16(p, value);
+   if (m_log) memcpy(m_log->back().after, p, 2);
    return true;
 }
 
 bool cMemory::Write32(uint32_t address, uint32_t value, std::string *error)
 {
-   sRegion *region = Find(address, 4, kMemWrite);
-   if (!region)
+   uint8_t *p = PlaceWrite(address, 4);
+   if (!p)
       return FailAddress(error, "guest write fault at", address);
-   uint8_t *p = &region->bytes[address - region->base];
-   p[0] = static_cast<uint8_t>(value);
-   p[1] = static_cast<uint8_t>(value >> 8);
-   p[2] = static_cast<uint8_t>(value >> 16);
-   p[3] = static_cast<uint8_t>(value >> 24);
+   Put32(p, value);
+   if (m_log) memcpy(m_log->back().after, p, 4);
    return true;
 }
 
 bool cMemory::Write64(uint32_t address, uint64_t value, std::string *error)
 {
-   sRegion *region = Find(address, 8, kMemWrite);
-   if (!region)
+   uint8_t *p = PlaceWrite(address, 8);
+   if (!p)
       return FailAddress(error, "guest write fault at", address);
-   uint8_t *p = &region->bytes[address - region->base];
-   for (unsigned i = 0; i < 8; ++i)
-      p[i] = static_cast<uint8_t>(value >> (i * 8));
+   Put32(p, static_cast<uint32_t>(value));
+   Put32(p + 4, static_cast<uint32_t>(value >> 32));
+   if (m_log) memcpy(m_log->back().after, p, 8);
    return true;
 }
 
 bool cMemory::Fetch8(uint32_t address, uint8_t *value, std::string *error) const
 {
-   const sRegion *region = Find(address, 1, kMemExecute);
-   if (!region)
+   const uint8_t *p = Place(address, 1, kMemExecute);
+   if (!p)
       return FailAddress(error, "guest execute fault at", address);
-   *value = region->bytes[address - region->base];
+   *value = *p;
    return true;
 }
 
 cCpu::cCpu()
  : m_host(0)
 {
+}
+
+cCpu::~cCpu()
+{
+}
+
+cCpu &cCpu::operator=(cCpu &&other)
+{
+   m_memory = std::move(other.m_memory);
+   m_state = other.m_state;
+   m_host = other.m_host;
+   m_core = std::move(other.m_core);
+   return *this;
 }
 
 bool cCpu::Push32(uint32_t value, std::string *error)
@@ -2840,49 +2856,73 @@ bool cCpu::Step(std::string *error)
                      opcode);
 }
 
+// Where the error happened.
+void cCpu::AddContext(uint32_t instructionAddress, std::string *error) const
+{
+   if (!error || error->find("guest eip") != std::string::npos)
+      return;
+   char context[192];
+   uint32_t frame = m_state.reg[kEbp];
+   uint32_t callers[4] = { 0, 0, 0, 0 };
+   unsigned callerCount = 0;
+   while (frame && callerCount < 4)
+   {
+      uint32_t next, caller;
+      if (!m_memory.Read32(frame, &next, 0) ||
+          !m_memory.Read32(frame + 4, &caller, 0))
+         break;
+      callers[callerCount++] = caller;
+      if (next <= frame) break;
+      frame = next;
+   }
+   snprintf(context, sizeof(context),
+            " at guest eip 0x%08x (eax=%08x ecx=%08x "
+            "ebp=%08x callers=%08x,%08x,%08x,%08x)",
+            instructionAddress, m_state.reg[kEax],
+            m_state.reg[kEcx], m_state.reg[kEbp], callers[0],
+            callers[1], callers[2], callers[3]);
+   *error += context;
+}
+
 cCpu::eRunResult cCpu::Run(uint32_t stopAddress, uint64_t instructionLimit,
                            std::string *error)
 {
+   eRunResult result = kRunLimit;
+#ifdef OSM32_CORE
+   if (cCore::m_mode)
+   {
+      if (!m_core)
+         m_core.reset(new cCore);
+      result = m_core->Run(this, stopAddress, instructionLimit, error);
+   }
+   else
+#endif
    for (uint64_t count = 0; count < instructionLimit; ++count)
    {
       if (m_state.eip == stopAddress)
       {
-         if (error) error->clear();
-         return kRunStopped;
+         result = kRunStopped;
+         break;
       }
       const uint32_t instructionAddress = m_state.eip;
       if (!Step(error))
       {
-         if (error && error->find("guest eip") == std::string::npos)
-         {
-            char context[192];
-            uint32_t frame = m_state.reg[kEbp];
-            uint32_t callers[4] = { 0, 0, 0, 0 };
-            unsigned callerCount = 0;
-            while (frame && callerCount < 4)
-            {
-               uint32_t next, caller;
-               if (!m_memory.Read32(frame, &next, 0) ||
-                   !m_memory.Read32(frame + 4, &caller, 0))
-                  break;
-               callers[callerCount++] = caller;
-               if (next <= frame) break;
-               frame = next;
-            }
-            snprintf(context, sizeof(context),
-                     " at guest eip 0x%08x (eax=%08x ecx=%08x "
-                     "ebp=%08x callers=%08x,%08x,%08x,%08x)",
-                     instructionAddress, m_state.reg[kEax],
-                     m_state.reg[kEcx], m_state.reg[kEbp], callers[0],
-                     callers[1], callers[2], callers[3]);
-            *error += context;
-         }
-         return kRunFault;
+         m_state.eip = instructionAddress;
+         result = kRunFault;
+         break;
       }
    }
-   if (error)
-      *error = "guest instruction limit exceeded";
-   return kRunLimit;
+
+   if (result == kRunFault)
+      AddContext(m_state.eip, error);
+   else if (error)
+   {
+      if (result == kRunLimit)
+         *error = "guest instruction limit exceeded";
+      else
+         error->clear();
+   }
+   return result;
 }
 
 } // namespace osm32

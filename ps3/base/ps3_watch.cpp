@@ -1,5 +1,8 @@
 // Watches the engine's thread. When it hangs, the log tells where, and after a while
-// the program ends: otherwise only switching off the console would help.
+// the program ends: otherwise only switching off the console would help. An error in it
+// (an access to memory that does not exist) silently ends this thread and nothing else:
+// the log tells where, too. For that the engine runs on a stack that belongs to us: the
+// system takes its own one back at once.
 //
 // The system does not let us stop another thread or read its registers, but its stack
 // can be read. Every frame on it points to the one before, so the chain has to be
@@ -25,6 +28,8 @@ namespace
 // Loading a level takes up to 10 seconds.
 constexpr int kReportSeconds = 15;
 constexpr int kExitSeconds = 60;
+
+constexpr u64 kUntouched = 0x5441434b454e4421ull; // at the end of the stack
 
 volatile u32 s_alive;
 volatile bool s_running;
@@ -105,12 +110,9 @@ u64 NextFrame(u64 frame, u64 returnAddress)
    return 0;
 }
 
-void Report(int seconds)
+// The last ones may have returned already: what they left on the stack looks the same.
+void PrintCalls()
 {
-   Ps3Log("\n[watch] no sign of life for %d s\n", seconds);
-#ifdef PS3_PROFILE
-   Ps3ZonePrintOpen();
-#endif
    char line[160];
    int length = 0;
    u64 frame = s_outer;
@@ -132,13 +134,29 @@ void Report(int seconds)
    Ps3LogFlush();
 }
 
+void Report(int seconds)
+{
+   Ps3Log("\n[watch] no sign of life for %d s\n", seconds);
+#ifdef PS3_PROFILE
+   Ps3ZonePrintOpen();
+#endif
+   PrintCalls();
+}
+
+
 void Watch(void *)
 {
    u32 alive = s_alive;
    int seconds = 0;
+   bool full = false;
    while (s_running)
    {
       sysSleep(1);
+      if (!full && Stack(s_lowest) != kUntouched)
+      {
+         full = true;
+         Ps3Log("[watch] the engine's stack is too small\n");
+      }
       if (alive != s_alive)
       {
          if (seconds >= kReportSeconds)
@@ -163,15 +181,13 @@ void Watch(void *)
 
 } // namespace
 
-extern "C" void Ps3WatchStart(void)
+extern "C" void Ps3WatchStart(void *stack)
 {
-   sys_ppu_thread_stack_t stack;
-   if (sysThreadGetStackInformation(&stack) != 0)
-      return;
    u64 frame;
    __asm__ volatile("mr %0,1" : "=r"(frame));
    s_outer = Stack(frame);
-   s_lowest = (u64)stack.addr + 4096;
+   s_lowest = (u64)stack;
+   *(u64 *)stack = kUntouched;
    s_running = true;
    // Before the engine's thread in the queue, or it would not run.
    if (sysThreadCreate(&s_thread, Watch, NULL, 500, 16 * 1024, THREAD_JOINABLE, (char *)"watch") != 0)
@@ -190,4 +206,40 @@ extern "C" void Ps3WatchStop(void)
    s_running = false;
    u64 result;
    sysThreadJoin(s_thread, &result);
+}
+
+extern "C" void Ps3WatchEnded(void)
+{
+   s_running = false;
+   Ps3Log("\n[watch] the engine's thread has ended by an error\n");
+#ifdef PS3_PROFILE
+   Ps3ZonePrintOpen();
+#endif
+   PrintCalls();
+}
+
+extern "C" void Ps3CallOnStack(void (*function)(void), void *stack, size_t size)
+{
+   // The first frame there points to this function's one, so that the chain goes on.
+   const u64 frame = (((u64)stack + size) & ~15ull) - 128;
+   u64 own;
+   __asm__ volatile("mr %0,1" : "=r"(own));
+   *(u64 *)frame = own;
+   // A pointer to a function points to its address and its table of contents.
+   __asm__ volatile("mr 30,1\n\t"
+                    "mr 1,%0\n\t"
+                    "std 2,40(1)\n\t"
+                    "ld 0,0(%1)\n\t"
+                    "ld 2,8(%1)\n\t"
+                    "mtctr 0\n\t"
+                    "bctrl\n\t"
+                    "ld 2,40(1)\n\t"
+                    "mr 1,30"
+                    :
+                    : "b"(frame), "b"(function)
+                    : "r0", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r30", "lr",
+                      "ctr", "xer", "cr0", "cr1", "cr2", "cr3", "cr4", "cr5", "cr6", "cr7", "memory", "fr0",
+                      "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7", "fr8", "fr9", "fr10", "fr11", "fr12",
+                      "fr13", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11",
+                      "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19");
 }

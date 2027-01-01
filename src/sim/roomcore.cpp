@@ -9,6 +9,7 @@
 // Room System base functions
 //
 
+#include <tracy/Tracy.hpp>
 #include <lg.h>
 
 #include <command.h>
@@ -90,6 +91,7 @@ static Command g_RoomCommands[] =
 //
 static void obj_pos_cb(ObjID obj, const ObjPos* pos, void* data)
 {
+   ZoneScopedN("Position: rooms");
    cRooms* pRooms = (cRooms*)data;
    mxs_vector loc = pos->loc.vec; 
    pRooms->UpdateRoomData(obj,loc); 

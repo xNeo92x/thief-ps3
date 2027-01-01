@@ -167,9 +167,9 @@ static void _AmbSchemaKillCallback(int hSchema, ObjID schemaID, void *pData)
    }
    if (idx==AMB_ENV_PDATA)
    {
-      if (hSchema==_ambsnd_handle(cur_env_idx))
+      if (cur_env_idx!=AMB_ENV_INACTIVE && hSchema==_ambsnd_handle(cur_env_idx))
          idx=cur_env_idx;
-      else if (hSchema==_ambsnd_handle(last_env_idx))
+      else if (last_env_idx!=AMB_ENV_INACTIVE && hSchema==_ambsnd_handle(last_env_idx))
          idx=last_env_idx;
       else
          mprintf("Amb seeing ENV handle (%x) but isnt cur or last\n",hSchema);
@@ -355,8 +355,9 @@ void AmbientRunFrame(mxs_vector *head_pos)  // where is the head?
          {  // we are currently playing, want to stop it
             amb_info(("Leaving environment schema (idx %d) %s (%x)\n",
                       last_env_idx,ambState(last_env_idx)->schema_name.text,_ambsnd_handle(last_env_idx)));
-            SchemaPlayHalt(_ambsnd_handle(last_env_idx));  // @TODO: Fade?
-            _amb_xtra_clear(_ambsnd_handle(last_env_idx));
+            const int left_env_idx = last_env_idx;  // the callback of the halt forgets it
+            SchemaPlayHalt(_ambsnd_handle(left_env_idx));  // @TODO: Fade?
+            _amb_xtra_clear(_ambsnd_handle(left_env_idx));
          }
 #ifdef PLAYTEST         
          else

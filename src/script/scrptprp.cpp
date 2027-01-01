@@ -53,6 +53,10 @@
 #include <scrptpr_.h>
 #include <scrpted.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_own.h>
+#endif
+
 // must be last header
 #include <dbmem.h>
 
@@ -441,6 +445,9 @@ void CreateScriptProp(void)
    StructDescRegister(&script_sdesc);
 
    IScriptProperty* prop = new cScriptProp(&script_pdesc);
+#ifdef DARK_PLATFORM_PS3
+   Ps3TellAlways(prop->GetID()); // see Notify()
+#endif
    SafeRelease(prop);
 
    // @TODO: move this someplace appropriate

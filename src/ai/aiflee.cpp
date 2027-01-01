@@ -50,6 +50,9 @@
 #include <aipthcst.h>
 
 #include <aiinform.h>
+#ifdef __PS3__
+#include <ps3_paths.h>
+#endif
 
 #include <dbmem.h>
 
@@ -1272,7 +1275,14 @@ ObjID cAIFlee::PickFleePoint(ObjID source)
 
       // If this failed because the controller didn't want to allow the AI to path, then DON'T mark
       // whole region.
-      if ((m_pPath = AIPathfind(curLoc, startCell, iterPoint, 0,  kAIOK_Walk|m_pAIState->GetStressBits(), m_pAI->AccessPathfinder()->AccessControl())) == 0)
+#ifdef __PS3__
+      g_ps3PathsDoors = TRUE;
+#endif
+      m_pPath = AIPathfind(curLoc, startCell, iterPoint, 0,  kAIOK_Walk|m_pAIState->GetStressBits(), m_pAI->AccessPathfinder()->AccessControl());
+#ifdef __PS3__
+      g_ps3PathsDoors = FALSE;
+#endif
+      if (m_pPath == 0)
       {
          // If a door couldn't be opened, it may have led to this fleepoint, so don't mark whole
          // region unpathable. If we don't care about framerate, we could do a pathfind without

@@ -5,6 +5,8 @@
 
 // $Header: r:/t2repos/thief2/src/motion/mskilset.cpp,v 1.23 1998/10/13 13:10:40 KATE Exp $
 
+#include <tracy/Tracy.hpp>
+
 #include <mskilset.h>
 #include <motdesc.h>
 #include <fix.h>
@@ -95,7 +97,12 @@ cMotionPlan *cMSkillSet::BuildPlanFromParams(const sMcMoveParams *pParams,\
       spewString.Append(4,"} : ");
    }
 
-   if(!g_pMotionDatabase->GetBestMatch(m_ActorType,&g_Tags,&pSchema))
+   BOOL found;
+   {
+      ZoneScopedN("Motion choice");
+      found = g_pMotionDatabase->GetBestMatch(m_ActorType,&g_Tags,&pSchema);
+   }
+   if(!found)
    {
       if(doSpew)
       {

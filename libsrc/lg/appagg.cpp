@@ -9,6 +9,10 @@
 #include <comtools.h>
 #include <appagg.h>
 
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_profile.h>
+#endif
+
 ///////////////////////////////////////////////////////////////////////////////
 
 static IUnknown * pAppAggregate;
@@ -17,6 +21,9 @@ static IUnknown * pAppAggregate;
 
 IUnknown * LGAPI _AppGetAggregated(REFIID iid)
 {
+#ifdef DARK_PLATFORM_PS3
+    PS3_COUNT("Parts of the program: find");
+#endif
     if (pAppAggregate)
     {
         IUnknown * pReturn;

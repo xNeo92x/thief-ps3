@@ -1,6 +1,7 @@
 // System events and the remote console, called once per frame by the game shell.
 #include <sdl_events.h>
 
+#include "ps3_ahead.h"
 #include "ps3_events.h"
 #include "ps3_gamepad.h"
 #include "ps3_render.h"
@@ -9,6 +10,7 @@
 #include <event_bridge.h>
 #include <gamepad.h>
 #include <ps3_base.h>
+#include <ps3_small.h>
 #include <ps3_profile.h>
 
 #include <stdio.h>
@@ -49,7 +51,12 @@ namespace
 //   !record name seconds        writes what is played to USRDIR/name.raw
 //   !sounds 0|1                 prints every sound that starts
 //   !mute 0|1                   silent output
+//   !level 0.001                the same, but a recording can still be made
 //   !stats                      prints the [frames] line now
+//   !disk [0|1]                 how often the game had to wait for the disk since the
+//                               last time; 1 logs every wait, see ps3_ahead.h
+//   !small [0|1]                the memory in small blocks; 0: ask the C library for
+//                               them, see ps3_small.cpp
 //   !gpu 0|1                    the RSX begins when a picture is complete: then
 //                               [frames] shows how long it really works
 //   !aniso 1|2|4                samples of the texture filter
@@ -60,6 +67,7 @@ namespace
 //   !fog feet [r g b]           fills the whole level with fog that ends at this distance
 //   !leaks [all]                which memory was not freed, see ps3_leaks.c
 //   !zones [seconds] [ms]       how long the parts of a frame take, see ps3_profile.h
+//   !hitches [ms]               one line for each frame that takes longer than this
 //   !go, !look, !where, !clock, !send ...   see ps3_test.cpp
 //   !exit, quit                 leaves the program
 
@@ -183,6 +191,14 @@ void Command(char *line)
    }
    else if (!strcmp(line, "!shot"))
       Ps3RenderScreenshot(*arguments ? arguments : "shot");
+   else if (!strcmp(line, "!disk"))
+      Ps3AheadReport(arguments);
+   else if (!strcmp(line, "!small"))
+   {
+      if (*arguments)
+         Ps3SmallUse(atoi(arguments) != 0);
+      Ps3SmallPrint();
+   }
    else if (!strcmp(line, "!savedb"))
       SaveDatabase(arguments);
 #ifdef PS3_FIND_LEAKS
@@ -192,6 +208,8 @@ void Command(char *line)
 #ifdef PS3_PROFILE
    else if (!strcmp(line, "!zones"))
       Ps3ZoneCommand(arguments);
+   else if (!strcmp(line, "!hitches"))
+      Ps3ZoneHitches(arguments);
 #endif
    else if (!strcmp(line, "!exit"))
       s_exit = true;

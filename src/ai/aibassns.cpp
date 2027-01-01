@@ -14,6 +14,7 @@
 // cares about but where there is no real object, or the object is transient
 //
 
+#include <tracy/Tracy.hpp>
 #include <lg.h>
 #include <hashset.h>
 #include <config.h>
@@ -562,8 +563,12 @@ public:
 // CLASS: cAISenses
 //
 
-#define kFrameBudget 4
-BOOL cAISenses::gm_FrameBudget;
+// For all creatures together. In two seconds each looks at all the others nearby: at most 660 looks at
+// the start of a mission of Thief Gold, and this is enough for 720 at 30 frames per second.
+#define kFrameBudget  8
+#define kOthersBudget 12
+int cAISenses::gm_FrameBudget;
+int cAISenses::gm_OthersBudget;
 
 ///////////////////////////////////////
 
@@ -577,7 +582,8 @@ cAISenses::cAISenses()
    m_LastPlayerProjectile(0),
    m_pInform(NULL),
    m_flags(0),
-   m_SenseCombatTimer(AICustomTime(kAIPlayerUpdate * 4))
+   m_SenseCombatTimer(AICustomTime(kAIPlayerUpdate * 4)),
+   m_NextOther(-1)
 {
 
 }
@@ -726,7 +732,15 @@ STDMETHODIMP_(BOOL) cAISenses::Load(ITagFile * pTagFile)
 
 STDMETHODIMP_(void) cAISenses::OnBeginFrame()
 {
-   gm_FrameBudget = kFrameBudget;
+   // Each creature calls this right before it updates its senses, but the
+   // budget is for all of them together.
+   static unsigned frame;
+   if (frame != AIGetTime())
+   {
+      frame = AIGetTime();
+      gm_FrameBudget = kFrameBudget;
+      gm_OthersBudget = kOthersBudget;
+   }
 }
 
 ///////////////////////////////////////
@@ -1020,10 +1034,54 @@ STDMETHODIMP_(void) cAISenses::OnFastObj(ObjID firer, ObjID projectile, const mx
 
 #define kDistSenseOtherAIs sq(45.0)
 
+// Look at the other creatures nearby. In a group of 32 one of them has 31 others to
+// look at, so that may take more than one frame.
+void cAISenses::UpdateOthers()
+{
+   IInternalAI ** AIs;
+   int            nAIs;
+
+   m_pAI->AccessAIs(&AIs, &nAIs);
+
+   while (m_NextOther < nAIs)
+   {
+      if (gm_OthersBudget <= 0)
+         return;
+
+      IInternalAI * pOther = AIs[m_NextOther++];
+      if (pOther != m_pAI &&
+          m_pAIState->DistSq(*pOther->GetState()->GetLocation()) < kDistSenseOtherAIs)
+      {
+         if (ObjHasRefs(pOther->GetObjID()))
+         {
+            Update(pOther->GetObjID());
+            gm_OthersBudget--;
+         }
+      }
+   }
+   m_NextOther = -1;
+   m_OthersTimer.Reset();
+}
+
+///////////////////////////////////////
+
 STDMETHODIMP cAISenses::Update()
 {
    HRESULT result = S_FALSE;
-   if (gm_FrameBudget && m_Timer.Expired())
+   if (m_NextOther >= 0 && gm_OthersBudget > 0)
+   {
+      // Go on where the last frame stopped
+      m_flags |= kInUpdate;
+      UpdateOthers();
+      if (m_flags & kSensedCombat)
+      {
+         m_pAI->NotifyWitnessCombat();
+         m_flags &= ~kSensedCombat;
+      }
+      result = S_OK;
+      m_flags &= ~kInUpdate;
+   }
+   if (gm_FrameBudget > 0 && m_Timer.Expired())
    {
       m_flags |= kInUpdate;
 
@@ -1040,23 +1098,10 @@ STDMETHODIMP cAISenses::Update()
          pPlayerID++;
       }
 
-      if (m_OthersTimer.Expired())
+      if (m_NextOther < 0 && m_OthersTimer.Expired())
       {
-         IInternalAI ** AIs;
-         int            nAIs;
-
-         m_pAI->AccessAIs(&AIs, &nAIs);
-
-         for (int i = 0; i < nAIs; i++)
-         {
-            if (AIs[i] != m_pAI &&
-                m_pAIState->DistSq(*AIs[i]->GetState()->GetLocation()) < kDistSenseOtherAIs)
-            {
-               if (ObjHasRefs(AIs[i]->GetObjID()))
-                  Update(AIs[i]->GetObjID());
-            }
-         }
-         m_OthersTimer.Reset();
+         m_NextOther = 0;
+         UpdateOthers();
       }
 
       ProcessPositionSounds();
@@ -1130,6 +1175,7 @@ LinkID cAISenses::GetAwarenessLink(ObjID objId, sAIAwareness ** ppAwareness)
 
 STDMETHODIMP cAISenses::Update(ObjID objId, unsigned flags)
 {
+   ZoneScopedN("Senses: of one object");
    int            time = AIGetTime();
    int            updatePeriod;
    LinkID         linkID;
@@ -1302,8 +1348,11 @@ BOOL cAISenses::UpdateSightcast(const sVisionArgs & args, sAIAwareness * pAwaren
             ;
          else
 #endif
+         {
+         ZoneScopedN("Senses: line of sight");
          if (AISightCast((Location *)&args.fromLoc, (Location *)&args.lookLoc))
             pAwareness->flags |= kAIAF_CanRaycast;
+         }
       }
    }
    return !!(pAwareness->flags & kAIAF_CanRaycast);
@@ -1611,6 +1660,7 @@ STDMETHODIMP_(int) cAISenses::GetAllAwareness(cAIAwareArray * pResult)
 
 void cAISenses::SetAwareness(ObjID objId, LinkID linkId, const sAIAwareness * pAwareness)
 {
+   ZoneScopedN("Senses: keep awareness");
    if (linkId != LINKID_NULL)
       g_pAIAwarenessLinks->SetData(linkId, (void *)pAwareness);
    else if (pAwareness->level != kAIAL_Lowest)
@@ -1636,6 +1686,7 @@ void cAISenses::TestForget(LinkID linkId, const sAIAwareness * pAwareness)
 
 eAIAwareLevel cAISenses::Look(const sVisionArgs & args, sAIAwareness * pAwareness)
 {
+   ZoneScopedN("Senses: look");
    // Pick vision cone/update LOS
    const sAIVisionCone * pVisionCone;
 
@@ -2091,6 +2142,15 @@ BOOL cAISenses::FunctionallySofter(const sSoundInfo * pSoundInfoNew, const sSoun
 
 ///////////////////////////////////////
 
+#ifdef DARK_PLATFORM_PS3
+float AIHearingRange(ObjID obj, const sAISoundType * pType)
+{
+   return g_pAISoundTweaks->defaultRanges[pType->type]*gHearingStats.dist_muls[AIGetHearing(obj)];
+}
+
+///////////////////////////////////////
+
+#endif
 STDMETHODIMP_(int) cAISenses::Hears(const sSoundInfo * pSoundInfo, const sAISoundType * pType)
 {
    int hear_lvl=AIGetHearing(GetID());

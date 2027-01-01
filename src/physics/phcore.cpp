@@ -3654,6 +3654,7 @@ struct sCretClsn
 
 BOOL UpdateCreaturePhysics(ObjID objID, mxs_vector *new_pos)
 {
+   ZoneScopedN("Creature physics");
    cPhysModel *pModel = g_PhysModels.Get(objID);
    mxs_vector joint_offset[8];
    int i, j, k;

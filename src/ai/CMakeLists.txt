@@ -133,6 +133,10 @@ set(dark_ai_sources
   aiwr.cpp
 )
 
+if(PS3)
+  list(APPEND dark_ai_sources ${PS3_ENGINE_DIR}/ps3_paths.cpp ${PS3_ENGINE_DIR}/ps3_numbers.c)
+endif()
+
 target_sources(dark_game_core PRIVATE ${dark_ai_sources})
 if(TARGET dark_dromed_core)
   target_sources(dark_dromed_core PRIVATE ${dark_ai_sources})

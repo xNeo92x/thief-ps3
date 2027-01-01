@@ -3,8 +3,10 @@
 #include <osm_emu/osm32mod.h>
 
 #include <osm_emu/osm32env.h>
+#include <osm_emu/osm32core.h>
 #include <appagg.h>
 #include <bintrait.h>
+#include <config.h>
 #include <linkman.h>
 #include <mprintf.h>
 #include <property.h>
@@ -32,6 +34,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
+#ifdef PS3_PROFILE
+#include <map>
+#include <string>
+#include <tracy/Tracy.hpp>
+#endif
 #include <vector>
 
 #include <aiscrptapi.h>
@@ -869,12 +876,25 @@ protected:
 
       GUID guid;
       MAKE_LG_GUID(&guid, serviceId);
-      if (getenv("DARK_OSM32_TRACE"))
+      if (osm32::g_osmTrace)
       {
          fprintf(stderr, "OSM32 service 0x%04x slot %u eip=%08x\n",
                  static_cast<unsigned>(serviceId), slot, state->eip);
          fflush(stderr);
       }
+#ifdef PS3_PROFILE
+      // Shows which call into the engine takes long in a long frame.
+      static std::map<unsigned, std::string> zoneNames;
+      std::string &zoneName = zoneNames[serviceId << 8 | slot];
+      if (zoneName.empty())
+      {
+         char text[40];
+         snprintf(text, sizeof(text), "Script service 0x%04x slot %u", static_cast<unsigned>(serviceId), slot);
+         zoneName = text;
+      }
+      ZoneScopedN("Script service");
+      ZoneName(zoneName.c_str(), zoneName.size());
+#endif
       IUnknown *service = m_scriptManager ?
          m_scriptManager->GetService(&guid) : 0;
       if (!service)
@@ -1466,7 +1486,7 @@ private:
              !StringArgument(*state, memory, 3, &property, error) ||
              !Argument(*state, *memory, 4, &fieldAddress, error))
             return false;
-         if (getenv("DARK_OSM32_TRACE"))
+         if (osm32::g_osmTrace)
          {
             uint32_t args[7] = { 0 };
             for (unsigned i = 0; i < 7; ++i)
@@ -1508,7 +1528,7 @@ private:
               !ReadGuestString(memory, fieldAddress, &field, error)) ||
              !Argument(*state, *memory, 4, &fourth, error))
             return false;
-         if (getenv("DARK_OSM32_TRACE") && slot == 8)
+         if (osm32::g_osmTrace && slot == 8)
          {
             uint32_t args[7] = { 0 };
             uint32_t returnAddress = 0;
@@ -3430,7 +3450,7 @@ public:
 
    bool Load(const char *path, const char *moduleName, std::string *error)
    {
-      if (getenv("DARK_OSM32_TRACE"))
+      if (osm32::g_osmTrace)
       {
          fprintf(stderr, "OSM32 load '%s' from '%s' ABI=%s\n",
                  moduleName ? moduleName : "", path ? path : "",
@@ -3457,7 +3477,7 @@ public:
          m_classes[i].descriptor.pfnFactory = 0;
       }
       g_Modules.push_back(this);
-      if (getenv("DARK_OSM32_TRACE"))
+      if (osm32::g_osmTrace)
       {
          fprintf(stderr, "OSM32 loaded '%s' classes=%u\n",
                  m_runtime.Name().c_str(),
@@ -3506,7 +3526,7 @@ public:
          return 0;
       uint32_t guest;
       std::string error;
-      if (getenv("DARK_OSM32_TRACE"))
+      if (osm32::g_osmTrace)
       {
          fprintf(stderr, "OSM32 '%s' create '%s' object=%d\n",
                  m_runtime.Name().c_str(), className ? className : "",
@@ -3520,7 +3540,7 @@ public:
                  m_runtime.Name().c_str(), className ? className : "",
                  objectId, error.empty() ? "unknown guest failure" :
                                            error.c_str());
-         if (getenv("DARK_OSM32_TRACE"))
+         if (osm32::g_osmTrace)
          {
             fprintf(stderr,
                     "OSM32 '%s' could not create '%s' on object %d: %s\n",
@@ -3554,7 +3574,7 @@ public:
       guestMessage.name = message->message ? message->message : "";
       guestMessage.time = static_cast<uint32_t>(message->time);
       guestMessage.flags = message->flags;
-      if (getenv("DARK_OSM32_TRACE"))
+      if (osm32::g_osmTrace)
       {
          fprintf(stderr, "OSM32 '%s' begin message '%s' to=%d\n",
                  m_runtime.Name().c_str(), guestMessage.name.c_str(),
@@ -3593,7 +3613,7 @@ public:
          }
          return E_FAIL;
       }
-      if (getenv("DARK_OSM32_TRACE"))
+      if (osm32::g_osmTrace)
       {
          fprintf(stderr, "OSM32 '%s' end message '%s' result=%08x\n",
                  m_runtime.Name().c_str(), guestMessage.name.c_str(), result);
@@ -3655,6 +3675,11 @@ BOOL LoadOsm32Module(const char *path, const char *moduleName,
    if (!module)
       return FALSE;
    *module = 0;
+#ifdef OSM32_CORE
+   int mode; // see osm32core.h
+   if (config_get_int("osm_core", &mode))
+      osm32::cCore::m_mode = mode;
+#endif
    cOsm32Module *adapter = new cOsm32Module(scriptManager, guestAbi);
    if (!adapter->Load(path, moduleName, error))
    {

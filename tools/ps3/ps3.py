@@ -4,7 +4,7 @@
   ps3.py status                         temperatures, is a game running
   ps3.py push TARGET                    upload a program (only changed files)
   ps3.py start                          start it, only from the XMB
-  ps3.py run TARGET [-t N] [-u TEXT] [-a ARGS] [-c LIST] [-k] [-s] [COMMAND...]
+  ps3.py run TARGET [-t N] [-u TEXT] [-a ARGS] [-c LIST] [-k] [-s] [-T] [COMMAND...]
                                         push, start, print the log for N seconds
                                         or until TEXT, sending the commands, then
                                         end the program (-k: keep it running)
@@ -12,6 +12,7 @@
                                         -c: console commands for the first frame,
                                         separated by ";"
                                         -s: with sound; without it only -k has any
+                                        -T: the time in front of each line of the log
   ps3.py data [FOLDER]                  upload the game data (only changed files)
   ps3.py mirror [FOLDER]                copy the game data into the emulator's folder
   ps3.py get FILE [LOCAL]               fetch a file from the program's folder
@@ -251,6 +252,7 @@ def main():
     parser.add_argument("-c", default="")
     parser.add_argument("-k", action="store_true")
     parser.add_argument("-s", action="store_true")
+    parser.add_argument("-T", action="store_true")
     parser.add_argument("rest", nargs="*")
     options = parser.parse_intermixed_args()
     if options.action == "status":
@@ -272,6 +274,8 @@ def main():
                    "--wait", "40", "--seconds", str(options.t)]
         if options.u:
             command += ["--until", options.u]
+        if options.T:
+            command += ["--times"]
         subprocess.run(command + options.rest[1:])
         cpu, rsx, _ = status()
         print("[ps3] CPU %d C, RSX %d C" % (cpu, rsx))
