@@ -223,7 +223,13 @@ HRESULT cResMan::Init()
 	cacheDesc.pID = &IID_IResMan;
 	cacheDesc.pContext = this;
 	cacheDesc.pfnCallback = ResCacheCallback;
+#ifdef DARK_PLATFORM_PS3
+	// The original emptied the cache when an allocation failed. That hangs on a
+	// malloc of its own which this version does not have, so there is a limit.
+	cacheDesc.nMaxBytes = 32 * 1024 * 1024;
+#else
 	cacheDesc.nMaxBytes = -1;
+#endif
 	cacheDesc.nMaxItems = -1;
 	cacheDesc.flags = 0;
 

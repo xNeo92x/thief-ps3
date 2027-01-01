@@ -406,6 +406,7 @@ const char* cIBVariableManager::Cmd(const char* pCmd, int already_down)
 cleanup:
 
 	FreeTokens(tokens, num_tokens);
+	delete[] cmd;
 
 	return ret_str;
 }

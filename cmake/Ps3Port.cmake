@@ -30,6 +30,14 @@ if(PS3_CHECK_ALIGNMENT)
   add_link_options(-Wl,--unresolved-symbols=ignore-all)
 endif()
 
+# Memory that is never freed: "!leaks" on the console (ps3/base/ps3_leaks.c).
+# For a build of its own: PS3_BUILD=build-leaks tools/ps3/build.sh thief2
+option(PS3_FIND_LEAKS "Remember who allocates memory" OFF)
+if(PS3_FIND_LEAKS)
+  add_compile_definitions(PS3_FIND_LEAKS)
+  add_link_options(LINKER:--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=memalign,--wrap=free)
+endif()
+
 # ---- Third-party libraries -------------------------------------------------
 
 set(DARK_ENABLE_SQUIRREL OFF CACHE BOOL "Only fan missions need it" FORCE)

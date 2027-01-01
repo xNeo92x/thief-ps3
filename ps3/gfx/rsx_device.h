@@ -17,7 +17,8 @@ namespace rsx
 constexpr u32 kWidth = 1920;
 constexpr u32 kHeight = 1080;
 
-bool Init();
+// frameMemory: bytes for FrameAlloc(), there are three times as many.
+bool Init(u32 frameMemory = 4 * 1024 * 1024);
 // Waits until everything is drawn and shown.
 void Shutdown();
 

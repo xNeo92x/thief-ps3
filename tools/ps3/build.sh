@@ -4,8 +4,9 @@ set -e
 . "$(dirname "$0")/env.sh"
 if [ ! -f "$build/build.ninja" ]; then
   check=OFF; [ "${PS3_BUILD:-}" = build-align ] && check=ON
+  leaks=OFF; [ "${PS3_BUILD:-}" = build-leaks ] && leaks=ON
   cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$root/cmake/ps3.toolchain.cmake" -DPS3DEV="$PS3DEV" \
-    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DPS3_CHECK_ALIGNMENT=$check
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DPS3_CHECK_ALIGNMENT=$check -DPS3_FIND_LEAKS=$leaks
 fi
 cmake --build "$build" ${1:+--target "$@"}

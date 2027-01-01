@@ -9,6 +9,8 @@
 namespace
 {
 
+const uint32_t kHeapStep = 0x40000;
+
 bool Fail(std::string *error, const char *message)
 {
    if (error)
@@ -58,6 +60,7 @@ cGuestHeap::cGuestHeap()
  : m_memory(0),
    m_base(0),
    m_end(0),
+   m_mapped(0),
    m_next(0)
 {
 }
@@ -70,13 +73,29 @@ bool cGuestHeap::Initialize(cMemory *memory, uint32_t base, uint32_t size,
    const uint64_t end = static_cast<uint64_t>(base) + size;
    if (end > 0x100000000ull)
       return Fail(error, "guest heap wraps the address space");
-   if (!memory->Map(base, size, kMemRead | kMemWrite, error))
+   const uint32_t first = size < kHeapStep ? size : kHeapStep;
+   if (!memory->Map(base, first, kMemRead | kMemWrite, error))
       return false;
    m_memory = memory;
    m_base = base;
    m_end = end;
+   m_mapped = static_cast<uint64_t>(base) + first;
    m_next = base;
    m_blocks.clear();
+   return true;
+}
+
+// Scripts need a small part of their heap, so its memory is added in steps.
+bool cGuestHeap::Reserve(uint64_t end, std::string *error)
+{
+   if (end <= m_mapped)
+      return true;
+   uint64_t size = (end - m_base + kHeapStep - 1) / kHeapStep * kHeapStep;
+   if (size > m_end - m_base)
+      size = m_end - m_base;
+   if (!m_memory->Grow(m_base, static_cast<uint32_t>(size), error))
+      return false;
+   m_mapped = m_base + size;
    return true;
 }
 
@@ -126,6 +145,8 @@ uint32_t cGuestHeap::Alloc(uint32_t size, std::string *error)
       Fail(error, "guest heap exhausted");
       return 0;
    }
+   if (!Reserve(static_cast<uint64_t>(m_next) + capacity, error))
+      return 0;
    sBlock block;
    block.address = m_next;
    block.size = size;

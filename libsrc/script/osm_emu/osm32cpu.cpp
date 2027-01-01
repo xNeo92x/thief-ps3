@@ -122,7 +122,7 @@ bool cMemory::Map(uint32_t base, uint32_t size, unsigned access,
    try
    {
       region.bytes.assign(size, 0);
-      m_regions.push_back(region);
+      m_regions.push_back(std::move(region));
    }
    catch (...)
    {
@@ -136,6 +136,31 @@ bool cMemory::Map(uint32_t base, uint32_t size, unsigned access,
    if (error)
       error->clear();
    return true;
+}
+
+bool cMemory::Grow(uint32_t base, uint32_t size, std::string *error)
+{
+   for (size_t i = 0; i < m_regions.size(); ++i)
+   {
+      sRegion &region = m_regions[i];
+      if (region.base != base)
+         continue;
+      const uint64_t end = static_cast<uint64_t>(base) + size;
+      if (end < region.end || end > 0x100000000ull ||
+          (i + 1 < m_regions.size() && end > m_regions[i + 1].base))
+         return Fail(error, "guest region cannot be enlarged");
+      try
+      {
+         region.bytes.resize(size, 0);
+      }
+      catch (...)
+      {
+         return Fail(error, "cannot allocate guest memory");
+      }
+      region.end = end;
+      return true;
+   }
+   return Fail(error, "unknown guest region");
 }
 
 bool cMemory::Load(uint32_t address, const void *source, size_t size,

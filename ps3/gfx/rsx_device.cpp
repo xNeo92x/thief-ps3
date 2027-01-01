@@ -19,9 +19,7 @@ constexpr u32 kBuffers = 3;
 // The PPU may begin a frame while at most this many earlier ones are not shown.
 constexpr u32 kMaxAhead = 2;
 constexpr u32 kCommandSize = 4 * 1024 * 1024;
-constexpr u32 kHostSize = 64 * 1024 * 1024;
 constexpr u32 kFrameSlots = 3;
-constexpr u32 kFrameMemory = 16 * 1024 * 1024;
 
 constexpr u8 kLabelDone = 64;    // number of the last finished frame
 constexpr u8 kLabelSync = 65;    // Finish()
@@ -42,6 +40,7 @@ gcmSurface s_surface;
 u8 *s_host;
 u32 s_hostOffset;
 u8 *s_frameMemory;
+u32 s_frameBytes;
 u32 s_frameUsed;
 
 // Frame number n uses display buffer n % kBuffers.
@@ -150,9 +149,10 @@ void ReleasePending()
 
 } // namespace
 
-bool Init()
+bool Init(u32 frameMemory)
 {
-   const u32 hostBytes = rsxAlign(1024 * 1024, kHostSize);
+   s_frameBytes = frameMemory;
+   const u32 hostBytes = rsxAlign(1024 * 1024, kCommandSize + kFrameSlots * s_frameBytes);
    s_host = (u8 *)memalign(1024 * 1024, hostBytes);
    if (!s_host)
       return false;
@@ -185,7 +185,7 @@ bool Init()
       Ps3Log("[rsx] zcull region refused\n");
 
    rsxAddressToOffset(s_host, &s_hostOffset);
-   s_frameMemory = s_host + rsxAlign(1024 * 1024, kCommandSize);
+   s_frameMemory = s_host + kCommandSize;
 
    memset(&s_surface, 0, sizeof(s_surface));
    s_surface.type = GCM_SURFACE_TYPE_LINEAR;
@@ -270,10 +270,10 @@ u32 Offset(const void *memory)
 void *FrameAlloc(u32 size, u32 alignment, u32 *offset)
 {
    const u32 start = rsxAlign(alignment, s_frameUsed);
-   if (start + size > kFrameMemory)
+   if (start + size > s_frameBytes)
       return NULL;
    s_frameUsed = start + size;
-   u8 *memory = s_frameMemory + (s_frame % kFrameSlots) * kFrameMemory + start;
+   u8 *memory = s_frameMemory + (s_frame % kFrameSlots) * s_frameBytes + start;
    if (offset)
       *offset = s_hostOffset + (u32)(memory - s_host);
    return memory;
@@ -366,8 +366,8 @@ bool ReadScreen(u32 *pixels)
       return false;
    // The RSX copies the picture: reading video memory with the PPU is slow.
    const u32 lineBytes = kWidth * 4;
-   const u32 blockLines = 256;
-   void *staging = s_frameMemory + ((s_frame + 1) % kFrameSlots) * kFrameMemory;
+   const u32 blockLines = s_frameBytes / lineBytes;
+   void *staging = s_frameMemory + ((s_frame + 1) % kFrameSlots) * s_frameBytes;
    const u32 stagingOffset = s_hostOffset + (u32)((u8 *)staging - s_host);
    gcmContextData *context = gGcmContext;
    Finish();

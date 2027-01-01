@@ -9,6 +9,9 @@ add_library(ps3_base STATIC
   base/ps3_stdio.c
   base/ps3_system.cpp
   base/ps3_thread.cpp)
+if(PS3_FIND_LEAKS)
+  target_sources(ps3_base PRIVATE base/ps3_leaks.c)
+endif()
 target_include_directories(ps3_base PUBLIC base)
 # These functions must not be turned into calls of themselves.
 set_source_files_properties(base/ps3_memory.c PROPERTIES

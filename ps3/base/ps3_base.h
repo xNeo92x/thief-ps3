@@ -77,6 +77,9 @@ int Ps3SystemMenuOpen(void);
 void Ps3SystemInit(void);
 // Free main memory for the program in bytes.
 uint32_t Ps3FreeMemory(void);
+#ifdef PS3_FIND_LEAKS
+void Ps3PrintLeaks(int all);
+#endif
 
 #ifdef __cplusplus
 }

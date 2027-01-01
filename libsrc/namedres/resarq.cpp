@@ -361,7 +361,7 @@ STDMETHODIMP cResARQFulfiller::DoFulfill(const sARQRequest * pRequest, sARQResul
     cAutoResThreadLock lock;
     sResRequest * pResRequest = (sResRequest * ) pRequest->dwData[0];
 
-    AssertMsg(m_Controls.Search(&pResRequest->id), "Fuck!");
+    AssertMsg(m_Controls.Search(pResRequest->id), "Fuck!");
 
     pResult->flags       = 0;
     pResult->streamIndex = 0;
@@ -508,7 +508,7 @@ HRESULT cResARQFulfiller::SatisfyRequest(sResRequest * pResRequest, void ** ppRe
 {
     void * pResult;
 
-    AssertMsg(m_Controls.Search(&pResRequest->id), "Fuck!");
+    AssertMsg(m_Controls.Search(pResRequest->id), "Fuck!");
 
     switch (pResRequest->kind)
     {
@@ -545,9 +545,12 @@ HRESULT cResARQFulfiller::SatisfyRequest(sResRequest * pResRequest, void ** ppRe
 // CLASS: cResARQFulfiller::cResControlTable
 //
 
+// The same key that Search() gets. (With the address of "id" no request was ever
+// found again: every asynchronous lock left one behind, with a reference to its
+// resource.)
 tHashSetKey cResARQFulfiller::cResControlTable::GetKey(tHashSetNode node) const
 {
-    return (tHashSetKey)(&(((sResRequest*)(node))->id));
+    return (tHashSetKey)(((sResRequest*)(node))->id);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

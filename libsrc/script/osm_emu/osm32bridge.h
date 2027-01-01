@@ -42,9 +42,12 @@ private:
    sBlock *Find(uint32_t address);
    const sBlock *Find(uint32_t address) const;
 
+   bool Reserve(uint64_t end, std::string *error);
+
    cMemory *m_memory;
    uint32_t m_base;
    uint64_t m_end;
+   uint64_t m_mapped; // the memory up to here exists
    uint32_t m_next;
    std::vector<sBlock> m_blocks;
 };

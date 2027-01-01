@@ -91,6 +91,7 @@ redist
 /build-ps3/
 /build-pctests/
 /build-align/
+/build-leaks/
 /build-pc/
 /tools/ps3/local.sh
 *.self

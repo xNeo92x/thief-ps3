@@ -5,7 +5,7 @@
 #   PS3_HOST    address of the console      (needed by deploy.sh and console.py)
 #   RPCS3_DIR   folder with rpcs3.AppImage  (default ~/rpcs3)
 #   PS3_BUILD   build folder                (default build-ps3; build-align checks
-#               for unaligned accesses)
+#               for unaligned accesses, build-leaks can list all blocks of memory)
 #   THIEF_DATA  the user's Thief Gold copy  (default ~/thief_gold)
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 [ -f "$root/tools/ps3/local.sh" ] && . "$root/tools/ps3/local.sh"

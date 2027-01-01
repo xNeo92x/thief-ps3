@@ -124,6 +124,61 @@ bool InUse(const sVoice *voice)
    return s_pending && voice->job == s_sequence;
 }
 
+// ---- Memory of the samples -----------------------------------------------------------
+
+// Sounds are large and come and go all the time. In the heap, small blocks that
+// stay got between them, the gaps soon fitted no sound any more, and it grew by
+// 3.5 MB a minute. So they have memory of their own; the heap only takes what
+// does not fit into it. For the thread of the game.
+constexpr u32 kSampleMemory = 8 * 1024 * 1024;
+constexpr u32 kRanges = 2 * MIX_VOICES;
+
+struct sRange
+{
+   u32 start, end;
+};
+u8 *s_memory;
+sRange s_range[kRanges];  // in use, ordered
+u32 s_ranges;
+
+u8 *AllocSamples(u32 size)
+{
+   u32 best = ~0u, start = 0, at = 0;
+   for (u32 i = 0; i <= s_ranges; ++i) // the smallest gap that is large enough
+   {
+      const u32 from = i ? s_range[i - 1].end : 0;
+      const u32 room = (i < s_ranges ? s_range[i].start : kSampleMemory) - from;
+      if (room >= size && room < best)
+      {
+         best = room;
+         start = from;
+         at = i;
+      }
+   }
+   if (!s_memory || best == ~0u || s_ranges == kRanges)
+      return (u8 *)memalign(MIX_BUFFER_ALIGN, size);
+   memmove(s_range + at + 1, s_range + at, (s_ranges - at) * sizeof(sRange));
+   s_range[at] = {start, start + size};
+   ++s_ranges;
+   return s_memory + start;
+}
+
+void FreeSamples(u8 *samples)
+{
+   if (!s_memory || samples < s_memory || samples >= s_memory + kSampleMemory)
+   {
+      free(samples);
+      return;
+   }
+   u32 at = 0;
+   while (at < s_ranges && s_memory + s_range[at].start != samples)
+      ++at;
+   if (at == s_ranges)
+      return;
+   --s_ranges;
+   memmove(s_range + at, s_range + at + 1, (s_ranges - at) * sizeof(sRange));
+}
+
 // ---- Feeding the SPU -----------------------------------------------------------------
 
 // Takes over how far the voices of the last job have got.
@@ -401,7 +456,9 @@ bool Start()
       memset(job.mix, 0, sizeof(sMixJob));
    }
    s_done = (volatile u32 *)memalign(128, 128);
-   if (!s_done)
+   if (!s_memory)
+      s_memory = (u8 *)memalign(MIX_BUFFER_ALIGN, kSampleMemory);
+   if (!s_done || !s_memory)
       return false;
    *s_done = 0;
    s_sequence = 0;
@@ -458,7 +515,7 @@ sVoice *Create(const sFormat &format, uint32_t frames, bool ring)
    voice->ring = ring;
    voice->now = voice->wanted = kSilence;
    // The SPU reads whole lines of 128 bytes.
-   voice->samples = (u8 *)memalign(MIX_BUFFER_ALIGN, (frames * voice->frameBytes + 127) & ~127u);
+   voice->samples = AllocSamples((frames * voice->frameBytes + 127) & ~127u);
    if (!voice->samples)
    {
       delete voice;
@@ -502,7 +559,7 @@ void Collect()
    while (voice)
    {
       sVoice *next = voice->next;
-      free(voice->samples);
+      FreeSamples(voice->samples);
       delete voice;
       voice = next;
    }

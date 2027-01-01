@@ -460,7 +460,7 @@ int main(int argc, const char **argv)
    Ps3Log("[main] hardware test, built " __DATE__ " " __TIME__ ", %d arguments, %s\n", argc, argc ? argv[0] : "");
    Ps3Log("[main] pointer %u bytes, long %u, free memory %u MB\n", (unsigned)sizeof(void *),
       (unsigned)sizeof(long), Ps3FreeMemory() >> 20);
-   if (!Init())
+   if (!Init(16 * 1024 * 1024))
       Ps3Fatal("no graphics");
    if (!DebugTextInit())
       Ps3Fatal("no debug text");

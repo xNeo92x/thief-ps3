@@ -120,6 +120,7 @@ char s_shotName[64];
 struct sStatistics
 {
    u32 draws, vertices, uploads;
+   u32 memory; // the most of a frame, see FrameAlloc()
    float cpu, wait, gpu;
    u32 frames, late;
 } s_statistics;
@@ -923,6 +924,8 @@ void CountFrame()
    stats.gpu += times.gpuMs;
    ++stats.frames;
    stats.late += times.vblanks > 1;
+   if (stats.memory < FrameAllocUsed())
+      stats.memory = FrameAllocUsed();
    static u64 last;
    const u64 now = Ps3Ticks();
    if (now - last < (u64)PS3_TIMEBASE_HZ * 5)
@@ -931,10 +934,14 @@ void CountFrame()
    {
       const float seconds = Ps3TicksToMs(now - last) * 0.001f;
       const float n = 1.0f / stats.frames;
+      const struct mallinfo heap = mallinfo();
       Ps3Log("[frames] %.1f fps, cpu %.1f ms, gpu %.1f ms, wait %.1f ms, late %u, draws %u, vertices %u, "
-             "textures %u, video free %u MB, memory free %u MB\n",
+             "textures %u, frame memory %u KB, video free %u MB, memory free %u MB, heap %.1f MB, %.1f of it free "
+             "in %u pieces\n",
          stats.frames / seconds, stats.cpu * n, stats.gpu * n, stats.wait * n, stats.late, stats.draws / stats.frames,
-         stats.vertices / stats.frames, stats.uploads, VideoFreeBytes() >> 20, Ps3FreeMemory() >> 20);
+         stats.vertices / stats.frames, stats.uploads, stats.memory >> 10, VideoFreeBytes() >> 20,
+         Ps3FreeMemory() >> 20,
+         heap.arena / 1048576.0f, heap.fordblks / 1048576.0f, (unsigned)heap.ordblks);
    }
    last = now;
    memset(&stats, 0, sizeof(stats));

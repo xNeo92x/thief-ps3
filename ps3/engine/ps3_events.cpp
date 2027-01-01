@@ -45,6 +45,7 @@ namespace
 //   !record name seconds        writes what is played to USRDIR/name.raw
 //   !sounds 0|1                 prints every sound that starts
 //   !mute 0|1                   silent output
+//   !leaks [all]                which memory was not freed, see ps3_leaks.c
 //   !go, !look, !where, !follow, !send   see ps3_test.cpp
 //   !exit, quit                 leaves the program
 
@@ -164,6 +165,10 @@ void Command(char *line)
       Ps3RenderScreenshot(*arguments ? arguments : "shot");
    else if (!strcmp(line, "!savedb"))
       SaveDatabase(arguments);
+#ifdef PS3_FIND_LEAKS
+   else if (!strcmp(line, "!leaks"))
+      Ps3PrintLeaks(*arguments != 0);
+#endif
    else if (!strcmp(line, "!exit"))
       s_exit = true;
    else if (!Ps3RenderCommand(line + 1, arguments) && !Ps3SoundCommand(line + 1, arguments) &&
