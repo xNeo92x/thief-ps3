@@ -17,6 +17,9 @@
 #include <wrdbrend.h>
 
 #include <mprintf.h>
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_world.h>
+#endif
 #include <memall.h>
 #include <dbmem.h>   // must be last header! 
 
@@ -487,6 +490,9 @@ void porthw_shutdown(void)
 // those cells are still alive, retaining an initialized cache for editor rebuilds.
 void porthw_clear_surface_cache(void)
 {
+#ifdef DARK_PLATFORM_PS3
+   Ps3WorldFree();
+#endif
    if (elem_list != NULL) {
       lgd3d_end_frame();
       porthw_shutdown();

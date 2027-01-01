@@ -7,9 +7,11 @@
 
 #define LINE 128
 // Lines are fetched this far ahead, and destination lines are created without
-// reading them. Not possible in video memory, which is not cached.
+// reading them.
 #define FETCH_AHEAD 1024
-#define VIDEO_MEMORY 0xc0000000u
+// Video memory is not cached: no lines can be created there, and a store whose
+// address is not a multiple of its size ends the thread (not in the emulator).
+#define IN_VIDEO_MEMORY(p) ((uintptr_t)(p) >> 28 == 0xc)
 
 typedef uint64_t __attribute__((may_alias, aligned(1))) u64a;
 typedef uint32_t __attribute__((may_alias, aligned(1))) u32a;
@@ -47,13 +49,47 @@ static inline void CopySmall(uint8_t *d, const uint8_t *s, size_t size)
       *d = *s;
 }
 
+// Up to the next multiple of 16, every store at a multiple of its size.
+static inline void CopyHead(uint8_t *d, const uint8_t *s, size_t size)
+{
+   if (size & 1)
+      *d++ = *s++;
+   if (size & 2)
+   {
+      *(u16a *)d = *(const u16a *)s;
+      d += 2;
+      s += 2;
+   }
+   if (size & 4)
+   {
+      *(u32a *)d = *(const u32a *)s;
+      d += 4;
+      s += 4;
+   }
+   if (size & 8)
+      *(u64a *)d = *(const u64a *)s;
+}
+
+static void CopySmallToVideo(uint8_t *d, const uint8_t *s, size_t size)
+{
+   for (; size && (uintptr_t)d & 3; --size)
+      *d++ = *s++;
+   for (; size >= 4; size -= 4, d += 4, s += 4)
+      *(u32a *)d = *(const u32a *)s;
+   for (; size; --size)
+      *d++ = *s++;
+}
+
 void *memcpy(void *restrict destination, const void *restrict source, size_t size)
 {
    uint8_t *d = (uint8_t *)destination;
    const uint8_t *s = (const uint8_t *)source;
    if (size < 32)
    {
-      CopySmall(d, s, size);
+      if (IN_VIDEO_MEMORY(d))
+         CopySmallToVideo(d, s, size);
+      else
+         CopySmall(d, s, size);
       return destination;
    }
    // Overlapping blocks work with the PC's memcpy, and creating destination
@@ -63,14 +99,14 @@ void *memcpy(void *restrict destination, const void *restrict source, size_t siz
    const size_t head = -(uintptr_t)d & 15;
    if (head)
    {
-      CopySmall(d, s, head);
+      CopyHead(d, s, head);
       d += head;
       s += head;
       size -= head;
    }
 
    const vec shift = vec_lvsl(0, s);
-   const int cached = (uintptr_t)d < VIDEO_MEMORY;
+   const int cached = !IN_VIDEO_MEMORY(d);
    if (size >= 1024)
    {
       while ((uintptr_t)d & (LINE - 1))
@@ -154,7 +190,7 @@ void *memset(void *destination, int value, size_t size)
       } fill;
       fill.words[0] = fill.words[1] = pattern;
       const vec v = fill.vector;
-      const int cached = (uintptr_t)d < VIDEO_MEMORY;
+      const int cached = !IN_VIDEO_MEMORY(d);
       if (size >= 512)
       {
          while ((uintptr_t)d & (LINE - 1))
@@ -183,8 +219,9 @@ void *memset(void *destination, int value, size_t size)
       for (; size >= 16; d += 16, size -= 16)
          vec_st(v, 0, d);
    }
-   for (; size >= 8; d += 8, size -= 8)
-      *(u64a *)d = pattern;
+   if (!((uintptr_t)d & 7) || !IN_VIDEO_MEMORY(d))
+      for (; size >= 8; d += 8, size -= 8)
+         *(u64a *)d = pattern;
    for (; size; --size)
       *d++ = (uint8_t)value;
    return destination;

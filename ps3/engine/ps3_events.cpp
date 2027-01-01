@@ -9,6 +9,7 @@
 #include <event_bridge.h>
 #include <gamepad.h>
 #include <ps3_base.h>
+#include <ps3_profile.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +19,7 @@
 
 extern "C" void CommandExecute(char *command);
 extern "C" uint32_t dbSave(const char *file, uint32_t parts);
+extern "C" int Ps3WorldCommand(const char *name, const char *arguments); // ps3_world.h
 
 #ifdef DARK_TEST_COMMANDS
 // ps3_test.cpp
@@ -39,14 +41,19 @@ namespace
 //   !stick lx ly rx ry [ms]     holds the sticks, -1..1, up is positive
 //   !release                    lets go of everything
 //   !wait ms                    delays the following lines
+//   !frames n                   delays them by this many pictures
 //   !shot [name]                writes the next picture to USRDIR/name.ppm
 //   !savedb name [hex]          writes the object database to USRDIR/name;
 //                               hex: the parts, see edbFiletype_
 //   !record name seconds        writes what is played to USRDIR/name.raw
 //   !sounds 0|1                 prints every sound that starts
 //   !mute 0|1                   silent output
+//   !aniso 1|2|4                samples of the texture filter
+//   !world 0|1                  who draws the level: the engine or ps3_world.c
+//   !world list kind            cells with sky (1) or water (2)
 //   !leaks [all]                which memory was not freed, see ps3_leaks.c
-//   !go, !look, !where, !follow, !send   see ps3_test.cpp
+//   !zones [seconds] [ms]       how long the parts of a frame take, see ps3_profile.h
+//   !go, !look, !where, !clock, !send ...   see ps3_test.cpp
 //   !exit, quit                 leaves the program
 
 struct sPadName
@@ -66,6 +73,7 @@ sGamepadRawState s_test;
 uint64_t s_padEnd;   // 0: until "!release"
 uint64_t s_stickEnd;
 uint64_t s_waitEnd;
+unsigned s_waitFrame, s_waitFrames; // the first one, and how many
 bool s_exit;
 std::string s_queue;
 
@@ -161,6 +169,11 @@ void Command(char *line)
       memset(&s_test, 0, sizeof(s_test));
    else if (!strcmp(line, "!wait"))
       s_waitEnd = After(atoi(arguments));
+   else if (!strcmp(line, "!frames"))
+   {
+      s_waitFrame = Ps3RenderFrameNumber();
+      s_waitFrames = (unsigned)atoi(arguments);
+   }
    else if (!strcmp(line, "!shot"))
       Ps3RenderScreenshot(*arguments ? arguments : "shot");
    else if (!strcmp(line, "!savedb"))
@@ -169,11 +182,23 @@ void Command(char *line)
    else if (!strcmp(line, "!leaks"))
       Ps3PrintLeaks(*arguments != 0);
 #endif
+#ifdef PS3_PROFILE
+   else if (!strcmp(line, "!zones"))
+      Ps3ZoneCommand(arguments);
+#endif
    else if (!strcmp(line, "!exit"))
       s_exit = true;
    else if (!Ps3RenderCommand(line + 1, arguments) && !Ps3SoundCommand(line + 1, arguments) &&
-            !Ps3TestCommand(line + 1, arguments))
+            !Ps3WorldCommand(line + 1, arguments) && !Ps3TestCommand(line + 1, arguments))
       Ps3Log("[console] unknown command %s\n", line);
+}
+
+// For pictures: a count of them, or one that is to be saved.
+bool Waiting()
+{
+   if (Ps3RenderFrameNumber() - s_waitFrame >= s_waitFrames)
+      s_waitFrames = 0;
+   return s_waitFrames || Ps3RenderScreenshotPending();
 }
 
 void PollConsole()
@@ -194,7 +219,7 @@ void PollConsole()
    {
       s_waitEnd = 0;
       char line[512];
-      while (!s_waitEnd && NextLine(line, sizeof(line)))
+      while (!s_waitEnd && !Waiting() && NextLine(line, sizeof(line)))
          if (*line)
          {
             s_test.connected = 1;

@@ -128,6 +128,18 @@ void reset_dynamic_lights(void)
 }
 
 
+#ifdef DARK_PLATFORM_PS3
+// All lightmaps that contain the light of moving lamps in this frame.
+void portal_visit_dynamic_lm(void (*visit)(PortalLightMap *lm))
+{
+   dyn_lm_bits *bits;
+
+   for (bits = dyn_lm_base; bits; bits = bits->next)
+      visit(bits->lm);
+}
+#endif
+
+
 void get_dynamic_lm(PortalLightMap *lm)
 {
    int size = lm->pixel_row * lm->h * LMSIZE;

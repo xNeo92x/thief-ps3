@@ -32,6 +32,7 @@
 #include <profile.h>
 #ifdef DARK_PLATFORM_PS3
 #include <render_backend.h>
+#include <ps3_world.h>
 #endif
 
 #ifdef DBG_ON
@@ -1290,6 +1291,34 @@ skip_poly_draw1:
 
    END_PROF;
 }
+
+#ifdef DARK_PLATFORM_PS3
+// What draw_region_lgd3d() does besides drawing polygons: ps3_world.c draws them.
+void portal_finish_region(int cell)
+{  PROF
+
+   PortalCell *r = WR_CELL(cell);
+
+   cur_ph = POINTS(r);
+   cur_pool = r->vpool;
+   cur_cell = r;
+   r_vertex_list = r->vertex_list;
+   r_clip = CLIP_DATA(r);
+
+   if (portal_fog_on)
+      lgd3d_set_fog_enable(!!(CELL_FLAGS(r) & CELL_FOG));
+
+   Ps3WorldQueueWater(cell);
+
+   if (OBJECTS(r) >= 0)
+      draw_many_objects();
+
+   if (r->flags & 128)
+      portal_sfx_callback(cell);
+
+   END_PROF;
+}
+#endif
 
 void draw_region_lightmap_only(int cell)
 {  PROF

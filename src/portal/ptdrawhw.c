@@ -24,6 +24,9 @@
 #include <wrdbrend.h>
 
 #include <profile.h>
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_world.h>
+#endif
 #include <memall.h>
 #include <dbmem.h>   // must be last header! 
 
@@ -410,11 +413,24 @@ static void render_water_poly(r3s_texture tex, int n, r3s_phandle *vlist)
    gr_set_fill_type(FILL_NORM);
 }
 
+#ifdef DARK_PLATFORM_PS3
+void portal_set_water_palette(r3s_texture tex)
+{
+   if (water_info_list != NULL)
+      lgd3d_set_alpha_pal(water_info_list[tex->align < num_water_textures ? tex->align : 0].pal);
+}
+#endif
+
 void portal_render_water_polys(int n)
 {
    static int start=0;
    static r3s_point *next_poly = water_points;
    int i, end;
+
+#ifdef DARK_PLATFORM_PS3
+   if (Ps3WorldDrawWater(n))
+      return;
+#endif
 
    end = start + n;
 

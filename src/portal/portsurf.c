@@ -28,6 +28,9 @@
 
 #include <profile.h>
 #include <lgd3d.h>
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_world.h>
+#endif
 #include <memall.h>
 #include <dbmem.h>   // must be last header! 
 
@@ -654,6 +657,9 @@ static void (*surf16_setup_funcs[5])() = {
 
 void uncache_surface(PortalPolygonRenderInfo *render)
 {
+#ifdef DARK_PLATFORM_PS3
+   Ps3WorldTexturesChanged();
+#endif
    if (render->cached_surface && (!g_lgd3d))
    {
       free_surface_cache(render->cached_surface);

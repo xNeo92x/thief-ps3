@@ -17,7 +17,8 @@
   ps3.py get FILE [LOCAL]               fetch a file from the program's folder
   ps3.py stop                           ask the program to end
 
-The console's address comes from PS3_HOST or tools/ps3/local.sh. Everything is
+The console's address comes from PS3_HOST or tools/ps3/local.sh. PS3_BUILD names
+another build folder (build-ps3). Everything is
 written below /dev_hdd0/game/THGD00001 and nowhere else. The status page also
 shows the console's identifiers: this script never prints or stores them.
 """
@@ -135,7 +136,7 @@ class Folder:
 
 def push(target, arguments="", commands=""):
     folder = Folder()
-    app = os.path.join(ROOT, "build-ps3/ps3", target + "-app")
+    app = os.path.join(ROOT, os.environ.get("PS3_BUILD", "build-ps3"), "ps3", target + "-app")
     start = time.time()
     for name in ("PARAM.SFO", "ICON0.PNG", "USRDIR/EBOOT.BIN"):
         folder.put(os.path.join(app, name), APP + "/" + name)
@@ -212,6 +213,12 @@ def answers():
         return False
 
 
+def ours():
+    """Is the running program ours? One that crashed does not answer any more, but
+    the status page still names its title."""
+    return answers() or TITLE in page("/cpursx.ps3")
+
+
 def stop():
     try:
         connection = socket.create_connection((host(), PORT), timeout=3)
@@ -219,16 +226,17 @@ def stop():
         time.sleep(1)
         connection.close()
     except OSError:
-        print("[ps3] no program answers")
-        return
-    # A program that hangs is ended by webMAN. Only ours answers on this port.
+        if status()[2] or not ours():
+            print("[ps3] no program answers")
+            return
+    # A program that hangs is ended by webMAN.
     for attempt in ("the program has ended", "the program hung, webMAN has ended it"):
         for _ in range(16):
             if status()[2]:
                 print("[ps3] " + attempt)
                 return
             time.sleep(0.5)
-        if not answers():
+        if not ours():
             break
         page("/xmb.ps3$exit", timeout=20)
     print("[ps3] the program did not end")

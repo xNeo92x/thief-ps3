@@ -115,8 +115,9 @@ int lgd3d_is_zcompare_on(void)
 
 double lgd3d_set_zbias(double new_bias)
 {
+   // The same distance in the world for every near plane.
    double old_bias = zbias;
-   z1 += old_bias - new_bias;
+   z1 += (old_bias - new_bias) * z_near;
    zbias = new_bias;
    return old_bias;
 }
@@ -153,8 +154,14 @@ void lgd3d_set_znearfar(double znear, double zfar)
    z_near = znear;
    z_far = zfar;
    inv_z_far = 1.0 / z_far;
-   z1 = (zfar / (zfar - znear)) - zbias;
+   z1 = (zfar / (zfar - znear)) - zbias * znear;
    z2 = znear * z1;
+}
+
+void lgd3d_get_znearfar(double *znear, double *zfar)
+{
+   *znear = z_near;
+   *zfar = z_far;
 }
 
 static float x_offset = 0.0f;

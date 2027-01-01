@@ -31,6 +31,9 @@
 #include <ctype.h>
 #include <string.h>
 #include <stdlib.h>
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_world.h>
+#endif
 
 // Must be last header
 #include <dbmem.h>
@@ -139,6 +142,9 @@ void AnimTextureApplyPatches(cTexturePatchTable *pTable)
       ppri->texture_id = texval;
       iter.Next();
    }
+#ifdef DARK_PLATFORM_PS3
+   Ps3WorldTexturesChanged();
+#endif
 }
 
 ////////////////////////////////////////////////////////////

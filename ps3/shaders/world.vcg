@@ -1,0 +1,26 @@
+// Polygons of the world: fixed triangles in world space.
+void main(float3 position : POSITION,
+          float2 uv : TEXCOORD0,
+          float2 light : TEXCOORD1,
+          uniform float4 camera,
+          uniform float4 viewX,   // the camera's axes: right and up with the
+          uniform float4 viewY,   // scale of the projection, forward
+          uniform float4 viewZ,
+          uniform float4 depth,   // z = x * distance - y
+          uniform float4 uvScale,
+          uniform float4 flowU,   // texture that moves over the world
+          uniform float4 flowV,
+          uniform float4 fog,     // color, 1 / distance
+          out float4 oPosition : POSITION,
+          out float2 oUv : TEXCOORD0,
+          out float2 oLight : TEXCOORD1,
+          out float4 oFog : TEXCOORD2)
+{
+   float3 p = position - camera.xyz;
+   float w = dot(p, viewZ.xyz);
+   oPosition = float4(dot(p, viewX.xyz), dot(p, viewY.xyz), w * depth.x - depth.y, w);
+   float4 world = float4(position, 1.0);
+   oUv = uv * uvScale.xy + float2(dot(world, flowU), dot(world, flowV));
+   oLight = light;
+   oFog = float4(fog.rgb, 1.0 - w * fog.a);
+}

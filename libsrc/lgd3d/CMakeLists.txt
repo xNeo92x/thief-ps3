@@ -7,7 +7,10 @@ add_library(dark_lgd3d STATIC
 dark_configure_library(dark_lgd3d)
 
 if(PS3)
-  target_sources(dark_lgd3d PRIVATE "${PS3_ENGINE_DIR}/ps3_render.cpp")
+  target_sources(dark_lgd3d PRIVATE
+    "${PS3_ENGINE_DIR}/ps3_light.c"
+    "${PS3_ENGINE_DIR}/ps3_render.cpp"
+    "${PS3_ENGINE_DIR}/ps3_scene.cpp")
   include("${PROJECT_SOURCE_DIR}/cmake/Ps3.cmake")
   set(shader_directory "${PROJECT_SOURCE_DIR}/ps3/shaders")
   ps3_shaders(dark_lgd3d
@@ -17,7 +20,12 @@ if(PS3)
     "${shader_directory}/scene_texture.fcg"
     "${shader_directory}/scene_texture_fog.fcg"
     "${shader_directory}/scene_light.fcg"
-    "${shader_directory}/scene_light_fog.fcg")
+    "${shader_directory}/scene_light_fog.fcg"
+    "${shader_directory}/sky.vcg"
+    "${shader_directory}/sky.fcg"
+    "${shader_directory}/world.vcg"
+    "${shader_directory}/world.fcg"
+    "${shader_directory}/world_fog.fcg")
   target_link_libraries(dark_lgd3d PUBLIC ps3_gfx)
   return()
 endif()

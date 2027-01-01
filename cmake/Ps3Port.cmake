@@ -38,6 +38,14 @@ if(PS3_FIND_LEAKS)
   add_link_options(LINKER:--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=memalign,--wrap=free)
 endif()
 
+# How long the parts of a frame take: "!zones" on the console
+# (ps3/base/ps3_profile.h).
+# For a build of its own: PS3_BUILD=build-profile tools/ps3/build.sh thief2
+option(PS3_PROFILE "Measure the engine's zones" OFF)
+if(PS3_PROFILE)
+  add_compile_definitions(PS3_PROFILE)
+endif()
+
 # ---- Third-party libraries -------------------------------------------------
 
 set(DARK_ENABLE_SQUIRREL OFF CACHE BOOL "Only fan missions need it" FORCE)
@@ -56,8 +64,12 @@ set(CMAKE_CXX_EXTENSIONS ON)
 
 # Without a profiler Tracy's header only defines empty macros.
 add_library(dark_profiling INTERFACE)
-target_include_directories(dark_profiling SYSTEM INTERFACE
-  "${PROJECT_SOURCE_DIR}/3rdparty/tracy/public")
+if(PS3_PROFILE)
+  target_include_directories(dark_profiling INTERFACE "${PROJECT_SOURCE_DIR}/ps3/profile")
+else()
+  target_include_directories(dark_profiling SYSTEM INTERFACE
+    "${PROJECT_SOURCE_DIR}/3rdparty/tracy/public")
+endif()
 add_library(dark_sanitizers INTERFACE)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/EngineConfig.cmake")

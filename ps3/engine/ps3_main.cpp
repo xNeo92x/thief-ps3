@@ -47,8 +47,9 @@ void ReadArguments(const char *name)
    FILE *file = fopen(name, "r");
    if (!file)
       return;
-   static char line[4096];     // a list of commands can be long
-   while (fgets(line, sizeof(line), file))
+   std::vector<char> buffer(64 * 1024); // a list of commands can be long
+   char *line = buffer.data();
+   while (fgets(line, (int)buffer.size(), file))
    {
       line[strcspn(line, "\r\n")] = 0;
       if (!strncmp(line, "commands=", 9))

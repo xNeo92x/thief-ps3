@@ -1,0 +1,20 @@
+// The polygons through which the sky is seen. Its picture is a cube around the
+// camera.
+void main(float3 position : POSITION,
+          uniform float4 camera,
+          uniform float4 viewX,
+          uniform float4 viewY,
+          uniform float4 viewZ,
+          uniform float4 depth,
+          uniform float4 fog,      // color, size of the cube / distance
+          uniform float4 cubeScale,
+          out float4 oPosition : POSITION,
+          out float4 oDirection : TEXCOORD0,
+          out float4 oFog : TEXCOORD1)
+{
+   float3 p = position - camera.xyz;
+   float w = dot(p, viewZ.xyz);
+   oPosition = float4(dot(p, viewX.xyz), dot(p, viewY.xyz), w * depth.x - depth.y, w);
+   oDirection = float4(p.xzy, cubeScale.x);
+   oFog = float4(fog.rgb, w * fog.a);
+}

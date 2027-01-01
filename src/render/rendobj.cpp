@@ -8,6 +8,8 @@
 // Render an object
 #include <objarray.h>
 
+#include <tracy/Tracy.hpp>
+
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -955,6 +957,7 @@ void portal_obj_bounds(ObjID obj, mxs_vector **mn, mxs_vector **mx,
    struct obj_bounds *o;
 
    o = obj_cache[obj];
+   ZoneScopedN("Object bounds");
 
 #if 0 //the good old, well thought, correct, kosher way
    if (!o) {
@@ -2403,6 +2406,11 @@ void rendobj_setup_obj(ObjID obj_id, int type)
 // check the test block for if we are the "hot spot"
 // also holds the code for naming objects on screen, which should get moved
 
+static const char *const gModelTypeNames[OM_NUM_TYPES] =
+{
+   "No model", "Model", "Mesh", "Heat disks", "Sparks", "Particles", "Bitmap"
+};
+
 BOOL rendobj_core_render_object(ObjID obj, int fragment, int idx, uchar *clut,
                                 BOOL (*rendfunc)(int, ObjID, int, int, uchar*),
                                 model_funcs *ptmf)
@@ -2416,7 +2424,10 @@ BOOL rendobj_core_render_object(ObjID obj, int fragment, int idx, uchar *clut,
    if (g_lgd3d)
       r3_use_lgd3d();
 
-   setup_object_lighting(obj, 0, 0);
+   {
+      ZoneScopedN("Object lights");
+      setup_object_lighting(obj, 0, 0);
+   }
 
    ptmf->setup(obj);
 
@@ -2426,7 +2437,10 @@ BOOL rendobj_core_render_object(ObjID obj, int fragment, int idx, uchar *clut,
       rendobjScaleVec = &rendobjUnitScale;
 
    rendobj_start_translucency(obj);
-   rval = rendfunc(idx, obj, fragment, 0, clut);
+   {
+      ZoneScopedN(gModelTypeNames[objmodelGetModelType(idx)]);
+      rval = rendfunc(idx, obj, fragment, 0, clut);
+   }
    rendobj_stop_translucency(obj);
 
    ptmf->finish(obj);
@@ -2846,6 +2860,8 @@ static void rq_render_queue(void)
    
    // We iterate up so the queue can grow as we add objects attached
    // to mesh objects.
+   {
+   ZoneScopedN("Opaque objects");
    for (i = 0; i < rqd_num_objs; ++i) {
       AssertMsg(rqd_queue[i].type == RQT_OBJECT, "rq_render_queue(): Invalid queue entry!");
       // Legacy UI and diagnostic drawing can select the software primitive
@@ -2859,6 +2875,9 @@ static void rq_render_queue(void)
          rqd_queue[i].obj, rqd_queue[i].clut, rqd_queue[i].fragment);
    }
 
+   }
+
+   ZoneScopedN("Transparent objects");
    lgd3d_set_zwrite(FALSE);
 
    lgd3d_set_blend(TRUE);
@@ -2875,6 +2894,10 @@ static void rq_render_queue(void)
 
    for (i = RQ_MAX_OBJS-1; i >= rqd_tluc_objs; --i) {
       rqs_elem *p_elem = &rqd_queue[i];
+#ifdef DARK_PLATFORM_PS3
+      // An object with an alpha of its own leaves this off.
+      lgd3d_set_blend(TRUE);
+#endif
       if (portal_fog_on)
          lgd3d_set_fog_enable(!!(p_elem->flags & RQ_FLAG_FOG));
       if (p_elem->type == RQT_OBJECT)

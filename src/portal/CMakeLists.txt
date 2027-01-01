@@ -25,6 +25,10 @@ set(dark_portal_sources
 )
 
 target_sources(dark_game_core PRIVATE ${dark_portal_sources})
+if(PS3)
+  target_sources(dark_game_core PRIVATE "${PS3_ENGINE_DIR}/ps3_world.c")
+  target_include_directories(dark_game_core PRIVATE "${PS3_ENGINE_DIR}")
+endif()
 if(TARGET dark_dromed_core)
   target_sources(dark_dromed_core PRIVATE ${dark_portal_sources})
 endif()

@@ -10,6 +10,9 @@
 #include <sys/systime.h>
 #include <sysutil/video.h>
 
+// Of librsx: makes room in the command buffer.
+extern "C" s32 rsxContextCallback(gcmContextData *context, u32 count);
+
 namespace rsx
 {
 namespace
@@ -413,6 +416,36 @@ void Bind(const sVertexProgram &program)
 void Bind(const sFragmentProgram &program)
 {
    rsxLoadFragmentProgramLocation(gGcmContext, program.program, program.offset, GCM_LOCATION_RSX);
+}
+
+void DrawRanges(u32 type, const u32 *ranges, u32 count)
+{
+   constexpr u32 kBeginEnd = 1 << 18 | 0x1808;
+   constexpr u32 kDrawArrays = 0x40000000 | 0x1814;
+   constexpr u32 kInvalidate = 0x40000000 | 3 << 18 | 0x1714; // as rsxDrawVertexArray() does it
+   gcmContextData *context = gGcmContext;
+   while (count)
+   {
+      const u32 part = count < 1536 ? count : 1536;
+      const u32 words = part + 9;
+      if (context->current + words > context->end && rsxContextCallback(context, words) != 0)
+         return;
+      u32 *command = context->current;
+      *command++ = kInvalidate;
+      *command++ = 0;
+      *command++ = 0;
+      *command++ = 0;
+      *command++ = kBeginEnd;
+      *command++ = type;
+      *command++ = kDrawArrays | part << 18;
+      for (u32 i = 0; i < part; ++i)
+         *command++ = ranges[i];
+      *command++ = kBeginEnd;
+      *command++ = 0;
+      context->current = command;
+      ranges += part;
+      count -= part;
+   }
 }
 
 } // namespace rsx

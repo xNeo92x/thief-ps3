@@ -167,10 +167,26 @@ int PlatformPopupMenu(const char *const *, int, int, int)
 // Counts from the start of the program: a console that has been on for days would
 // give numbers that no longer fit into the engine's floats. Not from 0, because
 // the engine takes a 0 for "long ago" (MIN_REFIRE in ambient.c).
+static uint64_t s_clockStopped, s_clockLost;
+
 uint32 PlatformMilliseconds(void)
 {
    static const uint64_t start = Ps3Ticks();
-   return 10000 + (uint32)((Ps3Ticks() - start) / (PS3_TIMEBASE_HZ / 1000));
+   const uint64_t now = s_clockStopped ? s_clockStopped : Ps3Ticks();
+   return 10000 + (uint32)((now - s_clockLost - start) / (PS3_TIMEBASE_HZ / 1000));
+}
+
+// For tests: two pictures of the same moment.
+void Ps3StopClock(bool stop)
+{
+   const uint64_t now = Ps3Ticks();
+   if (stop && !s_clockStopped)
+      s_clockStopped = now;
+   else if (!stop && s_clockStopped)
+   {
+      s_clockLost += now - s_clockStopped;
+      s_clockStopped = 0;
+   }
 }
 
 void PlatformSuspendApplicationClock(void)

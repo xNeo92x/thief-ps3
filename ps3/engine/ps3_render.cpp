@@ -15,6 +15,7 @@
 #include <debug_text.h>
 #include <ps3_base.h>
 #include <rsx_device.h>
+#include <tracy/Tracy.hpp>
 
 #include <malloc.h>
 #include <math.h>
@@ -409,11 +410,15 @@ void EnsureCleared()
    s_bound.valid = false;
 }
 
+// Floors seen at a flat angle stay sharp with more than one sample.
+u8 s_anisotropy = GCM_TEXTURE_MAX_ANISO_4;
+
 void BindTexture(u8 unit, const sTexture *texture, bool wrap, bool smooth)
 {
    gcmContextData *context = Context();
    rsxLoadTexture(context, unit, &texture->gcm);
-   rsxTextureControl(context, unit, GCM_TRUE, 0, (u16)((texture->levels - 1) << 8), GCM_TEXTURE_MAX_ANISO_1);
+   rsxTextureControl(context, unit, GCM_TRUE, 0, (u16)((texture->levels - 1) << 8),
+      texture->levels > 1 ? s_anisotropy : GCM_TEXTURE_MAX_ANISO_1);
    rsxTextureFilter(context, unit, 0,
       !smooth ? GCM_TEXTURE_NEAREST : texture->levels > 1 ? GCM_TEXTURE_LINEAR_MIPMAP_LINEAR : GCM_TEXTURE_LINEAR,
       smooth ? GCM_TEXTURE_LINEAR : GCM_TEXTURE_NEAREST, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
@@ -949,6 +954,7 @@ void CountFrame()
 
 void BeginRsxFrame()
 {
+   ZoneScopedN("Wait for the screen");
    rsx::BeginFrame();
    rsxInvalidateVertexCache(Context());
    rsxInvalidateTextureCache(Context(), GCM_INVALIDATE_TEXTURE);
@@ -985,7 +991,10 @@ void EndApplicationFrame()
       return;
    FlushBatch();
    EnsureCleared();
-   DrawCanvas();
+   {
+      ZoneScopedN("Canvas");
+      DrawCanvas();
+   }
    s_sceneActive = false;
    EndRsxFrame();
    s_frameActive = false;
@@ -1000,6 +1009,16 @@ void Ps3RenderScreenshot(const char *name)
    snprintf(s_shotName, sizeof(s_shotName), "%s", name);
 }
 
+bool Ps3RenderScreenshotPending()
+{
+   return s_shotName[0] != 0;
+}
+
+unsigned Ps3RenderFrameNumber()
+{
+   return rsx::FrameNumber();
+}
+
 bool Ps3RenderCommand(const char *command, const char *arguments)
 {
    if (!strcmp(command, "canvas"))
@@ -1007,7 +1026,35 @@ bool Ps3RenderCommand(const char *command, const char *arguments)
       DumpCanvas(*arguments ? arguments : "canvas");
       return true;
    }
+   if (!strcmp(command, "aniso"))
+   {
+      const int samples = atoi(arguments);
+      s_anisotropy = samples >= 4 ? GCM_TEXTURE_MAX_ANISO_4 : samples == 2 ? GCM_TEXTURE_MAX_ANISO_2 : GCM_TEXTURE_MAX_ANISO_1;
+      return true;
+   }
    return false;
+}
+
+bool Ps3RenderBeginDirect()
+{
+   if (!s_frameActive || s_width <= 0)
+      return false;
+   FlushBatch();
+   EnsureCleared();
+   SetViewport(GetViewport(s_width, s_height, false));
+   s_bound.valid = false;
+   return true;
+}
+
+void Ps3RenderBindTexture(unsigned char unit, const void *texture, bool wrap)
+{
+   BindTexture(unit, (const sTexture *)texture, wrap, true);
+}
+
+void Ps3RenderCountDraws(unsigned draws, unsigned vertices)
+{
+   s_statistics.draws += draws;
+   s_statistics.vertices += vertices;
 }
 
 // ---- runtime.h ------------------------------------------------------------------------

@@ -691,6 +691,30 @@ static void tmgr_set_texture_callback(void)
    put_mono('.');
 }
 
+void *lgd3d_use_texture(r3s_texture bm)
+{
+   tmgr_texture_info *info;
+
+   // as tmgr_set_texture() and do_set_texture()
+   if ((bm->flags & BMF_LOADED) && texture_clut != texinfo[bitmap_texture_id(bm)].clut)
+      tmgr_unload_texture(bm);
+   if (!(bm->flags & (BMF_LOADED|BMF_HACK)))
+      tmgr_load_texture(bm);
+   if (bm->flags & BMF_HACK) {
+      bm = default_bm;
+      if (!(bm->flags & BMF_LOADED))
+         tmgr_load_texture(bm);
+   }
+   validate_bm(bm);
+
+   info = &texinfo[bitmap_texture_id(bm)];
+   if (info->frame != cur_frame) {
+      texmem_used += info->size;
+      info->frame = cur_frame;
+   }
+   return g_legacyTextures[bitmap_texture_id(bm)];
+}
+
 static void tmgr_start_frame(int frame)
 {
    static uint abl = 0;

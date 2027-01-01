@@ -118,6 +118,14 @@ extern "C" {
     extern grs_bitmap *lgd3d_get_texture_bitmap(int id);
     extern BOOL lgd3d_texture_is_resident(int id);
 
+    // For renderers that draw by themselves: the render backend's texture of a
+    // bitmap, loaded if necessary and marked as used in this frame.
+    extern void *lgd3d_use_texture(grs_bitmap *bm);
+    // The bitmap as R, G, B, A bytes, to be freed.
+    extern uchar *lgd3d_texture_pixels(grs_bitmap *bm);
+    // Counts the changes of palettes, which also change these pixels.
+    extern uint lgd3d_palette_changes(void);
+
     extern void lgd3d_start_frame(int frame);  // frame count passed to texture manager
     extern void lgd3d_end_frame(void);
     extern void lgd3d_scene_suspend(void);

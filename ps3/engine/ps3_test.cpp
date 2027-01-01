@@ -3,6 +3,7 @@
 // start scripts.
 //
 //   !go x y z [heading]    puts the player there (feet, degrees)
+//   !cell n [heading pitch] the same, with the eyes in the middle of a cell
 //   !look heading [pitch]  turns the player's view
 //   !face id [left up]     turns it to the middle of an object, or so many degrees
 //                          beside it; for creatures the bow's sight to the chest
@@ -21,6 +22,8 @@
 //                          DARK_OSM32_TRACE 1: what the mission's scripts do
 //   !noise ms times        starts a sound every ms milliseconds, one of eight that
 //                          differ in length: the heap must not grow by it
+//   !clock 0|1             stops the game's time or lets it go on, for two pictures
+//                          of the same moment
 //   !cast x y x y          walks along the AI's cells from one point to the other
 //   !path x y x y          the way an AI would take
 
@@ -52,6 +55,8 @@
 
 #include <drkplinv.h>
 
+#include <wrfunc.h>
+
 #include <traitman.h>
 #include <traitbas.h>
 
@@ -75,8 +80,10 @@
 #ifdef DARK_PLATFORM_PS3
 // bowaim.cpp
 EXTERN BOOL BowAimPlace(ObjID obj, float *left, float *up, float *dist);
+void Ps3StopClock(bool stop); // ps3_platform.cpp
 #else
 static BOOL BowAimPlace(ObjID, float *, float *, float *) { return FALSE; }
+static void Ps3StopClock(bool) {}
 #endif
 
 static struct
@@ -368,6 +375,19 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
       PhysSetVelocity(player, &still);
       Print(player);
    }
+   else if (!strcmp(name, "cell"))
+   {
+      int cell;
+      if (sscanf(arguments, "%d %f %f", &cell, &heading, &pitch) < 1 || player == OBJ_NULL || cell < 0)
+         return TRUE;
+      mxs_vector place = WR_CELL(cell % wr_num_cells)->sphere_center, still;
+      mxs_angvec facing;
+      place.z -= 2.5f; // the eyes are above the player's middle
+      mx_zero_vec(&still);
+      Turn(&facing, heading, pitch);
+      ObjPosUpdate(player, &place, &facing);
+      PhysSetVelocity(player, &still);
+   }
    else if (!strcmp(name, "look"))
    {
       const ObjPos *pos = player != OBJ_NULL ? ObjPosGet(player) : NULL;
@@ -440,6 +460,13 @@ EXTERN BOOL Ps3TestCommand(const char *name, const char *arguments)
       sscanf(arguments, "%d %d %d", &obj, &g_follow.step, &g_follow.left);
       g_follow.obj = obj ? obj : player;
       g_follow.next = 0;
+   }
+   else if (!strcmp(name, "clock"))
+   {
+      // The simulation takes steps of at least some milliseconds, whatever the clock says.
+      const BOOL stop = atoi(arguments) == 0;
+      SetSimTimeScale(stop ? 1e-6f : 1.0f);
+      Ps3StopClock(stop);
    }
    else if (!strcmp(name, "env"))
    {

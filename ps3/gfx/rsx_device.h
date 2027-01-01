@@ -80,6 +80,12 @@ sFragmentProgram LoadFragmentProgram(const void *binary);
 void Bind(const sVertexProgram &program);
 void Bind(const sFragmentProgram &program);
 
+// ---- Drawing ---------------------------------------------------------------------
+
+// Draws parts of the bound vertex arrays as one sequence of primitives. A range
+// is (vertices - 1) << 24 | first vertex.
+void DrawRanges(u32 type, const u32 *ranges, u32 count);
+
 } // namespace rsx
 
 #endif // RSX_DEVICE_H

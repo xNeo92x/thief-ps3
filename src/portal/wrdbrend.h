@@ -55,6 +55,9 @@ struct st_PortalLightMap {
    uint anim_light_bitmask; // Which animated lights reaching this cell
                          // affect this polygon?  The bits match the
                          // anim light palette of the cell.
+#ifdef DARK_PLATFORM_PS3
+   uint ps3_polygon;     // see ps3_world.c
+#endif
 }; // 20 bytes
 
 #endif

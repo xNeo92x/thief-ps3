@@ -379,6 +379,29 @@ static void ReloadPaletteTextures(int slot) {
   }
 }
 
+static uint g_paletteChanges;
+
+extern "C" uint lgd3d_palette_changes(void) { return g_paletteChanges; }
+
+extern "C" uchar *lgd3d_texture_pixels(grs_bitmap *bitmap)
+{
+   tdrv_texture_info info{};
+   info.bm = bitmap;
+   info.w = bitmap->w;
+   info.h = bitmap->h;
+   // The bits of a loaded bitmap are the number of its texture.
+   if (bitmap->flags & BMF_LOADED)
+   {
+      const int id = (int)(uintptr_t)bitmap->bits;
+      if (id < 0 || id >= LGD3D_MAX_TEXTURES || !g_textureInfoValid[id])
+         return nullptr;
+      info.bits = g_textureInfo[id].bits;
+   }
+   else
+      info.bits = bitmap->bits;
+   return ConvertTexture(&info);
+}
+
 extern "C" void lgd3d_set_pal_slot(uint start, uint n, uchar *pal, int slot) {
   if (slot < 0 || slot >= kPaletteSlots || start >= 256)
     return;
@@ -387,6 +410,7 @@ extern "C" void lgd3d_set_pal_slot(uint start, uint n, uchar *pal, int slot) {
   if (!n || !memcmp(&g_palettes[slot][start * 3], pal, n * 3))
     return;
   memcpy(&g_palettes[slot][start * 3], pal, n * 3);
+  ++g_paletteChanges;
   ReloadPaletteTextures(slot);
 }
 extern "C" void lgd3d_set_pal_slot_flags(uint start, uint n, uchar *pal,

@@ -392,15 +392,16 @@ void AccessThread(void *argument)
    access->done = true;
 }
 
-void AlignmentTest()
+void AlignmentTest(char *memory, const char *name)
 {
    static const int offsets[] = { 0, 1, 2, 4, 6, 30, 126, 127, 4094, 65534 };
-   char *memory = (char *)memalign(65536, 2 * 65536);
+   if (!memory)
+      return;
    memset(memory, 0, 2 * 65536);
    for (int kind = 0; kind < (int)(sizeof(kAccessNames) / sizeof(kAccessNames[0])); ++kind)
    {
       char line[256];
-      int length = snprintf(line, sizeof(line), "[align] %-4s", kAccessNames[kind]);
+      int length = snprintf(line, sizeof(line), "[align] %s %-4s", name, kAccessNames[kind]);
       for (int offset : offsets)
       {
          static sAccess access;
@@ -414,7 +415,58 @@ void AlignmentTest()
       }
       Ps3Log("%s\n", line);
    }
-   free(memory);
+}
+
+// memcpy and memset into video memory, where a store has to be aligned.
+struct sVideoCopy
+{
+   u8 *video;
+   volatile int wrong;
+   volatile bool done;
+};
+
+void VideoCopyThread(void *argument)
+{
+   sVideoCopy *test = (sVideoCopy *)argument;
+   static u8 source[256] __attribute__((aligned(16))), seen[256] __attribute__((aligned(16)));
+   for (u32 i = 0; i < sizeof(source); ++i)
+      source[i] = (u8)(i * 7 + 1);
+   int wrong = 0;
+   for (u32 size = 0; size < 150; size = size < 70 ? size + 1 : size + 13)
+      for (u32 to = 0; to < 17; ++to)
+         for (u32 from = 0; from < 16; from += 5)
+         {
+            memset(test->video, 0xee, sizeof(seen));
+            memcpy(test->video + 16 + to, source + from, size);
+            memcpy(seen, test->video, sizeof(seen));
+            for (u32 i = 0; i < size; ++i)
+               wrong += seen[16 + to + i] != source[from + i];
+            wrong += seen[15 + to] != 0xee || seen[16 + to + size] != 0xee;
+            memset(test->video + 16 + to, (int)size, size);
+            memcpy(seen, test->video, sizeof(seen));
+            for (u32 i = 0; i < size; ++i)
+               wrong += seen[16 + to + i] != (u8)size;
+            wrong += seen[15 + to] != 0xee || seen[16 + to + size] != 0xee;
+         }
+   test->wrong = wrong;
+   test->done = true;
+}
+
+void VideoMemoryTest()
+{
+   char *memory = (char *)VideoAlloc(2 * 65536, 65536);
+   if (!memory)
+      return;
+   static sVideoCopy test;
+   test = { (u8 *)memory, 0, false };
+   const u64 thread = ps3::StartThread(VideoCopyThread, &test, 1000, 65536, "copy");
+   ps3::JoinThread(thread);
+   if (test.done)
+      Ps3Log("[bench] memcpy and memset to video memory: %d wrong bytes\n", test.wrong);
+   else
+      Ps3Log("[bench] memcpy or memset to video memory ENDS the thread\n");
+   AlignmentTest(memory, "video");
+   VideoFree(memory);
 }
 
 bool SaveScreen(const char *name)
@@ -500,7 +552,12 @@ int main(int argc, const char **argv)
          else if (!strcmp(line, "sound") || !strcmp(line, "sound loud"))
             TestSound(line[5] != 0);
          else if (!strcmp(line, "align"))
-            AlignmentTest();
+         {
+            char *memory = (char *)memalign(65536, 2 * 65536);
+            AlignmentTest(memory, "main");
+            free(memory);
+            VideoMemoryTest();
+         }
          else if (!strcmp(line, "shot"))
             SaveScreen(PS3_USR_DIR "/shot.ppm");
       }

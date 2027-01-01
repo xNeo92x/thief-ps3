@@ -23,6 +23,8 @@ RSX at 500 MHz, video memory at 650 MHz) on 2026-12-31.
 | memset to 0 | 11,500 MB/s |
 | Memory latency (L2 miss) | 143 ns, about 460 cycles |
 | malloc and free | 1.1 us |
+| Reading video memory from the PPU | 1,650-2,560 cycles per access: never |
+| Writing video memory, single stores | 149 cycles |
 
 What follows from it: the RSX has plenty of room for Thief at 1080p (three full
 layers with lightmaps take under 4 ms), and draw calls are cheap. The PPE is the
@@ -38,9 +40,8 @@ is visible.
 - **Byte order.** The PS3 is big-endian, all game files are little-endian. The
   engine converts while loading (and back while saving), so the user's files
   stay as they are and savegames remain compatible with the PC version.
-- **Renderer.** World geometry is static: one vertex buffer per mission in video
-  memory, drawn in batches by texture and lightmap page, base texture times
-  lightmap in one pass. Models are transformed and lit in vertex programs.
+- **Renderer.** World geometry is static and lies in video memory, see below.
+  Models are to follow: transformed and lit in vertex programs.
 - **Picture.** 3D is drawn at 1920x1080 with a real 16:9 view. The engine's 2D
   canvas for the HUD has 960x540 points, which the RSX doubles; the menus have
   640x480. The size is fixed: when the game mode had to change it, it started
@@ -54,6 +55,46 @@ is visible.
   not fit into the engine's floats after some days.
 - **Memory.** Textures, lightmaps, buffers and geometry live in video memory.
   Main memory is large enough to keep a mission's data loaded, see below.
+
+## The world renderer
+
+`ps3/engine/ps3_world.c` (the engine's side) and `ps3_scene.cpp` (the RSX's side)
+draw the level's polygons, the sky and the water. The engine still decides which
+cells are visible (`portal_traverse_scene`) and draws the objects.
+
+- **When a mission has been loaded**, all its polygons become triangles in video
+  memory (28 bytes per vertex: place, texture and lightmap coordinates), all
+  lightmaps one picture of 1024 texels' width, and all textures of the level are
+  loaded. `MISS2.MIS` has 130,000 triangles and a lightmap picture of 1024x1888;
+  that takes a quarter of a second and 15 MB.
+- A cell's polygons with the same texture lie next to each other. One word of the
+  command buffer draws such a run (at most 256 vertices).
+- **Each frame** the PPE goes through the visible cells from front to back, collects
+  the runs by texture and hands them over, which takes 0.1 ms on the console.
+  Everything is drawn with the z test. The engine drew from back to front without it.
+- The pixel program multiplies texture and lightmap, with 4x anisotropic filter.
+- **Lights that flicker or are switched** change `portal_anim_light_intensity`, and
+  the engine marks the cells. `ps3_light.c` adds the layers of their lightmaps with
+  VMX and writes the sum into the picture. Lights that move do the same with the
+  lightmaps the engine has calculated (`portlit.c`).
+- **Sky:** first the polygons with the sky's texture mark their pixels in the stencil
+  buffer and the depth, then a cube with the six sky pictures is drawn there.
+- **Water** is drawn in its turn between the transparent objects.
+- **Textures that move** over the world (flowing water) get the movement as two
+  vectors in the vertex program.
+- The engine's own drawing stays in place (`!world 0`): for comparisons, and when the
+  camera is in no cell.
+
+The near plane is 0.1 units (the engine's was 1, with the depth of nearer places
+clamped to 0). Clamping is no way out on the RSX: with it, the chip drops triangles
+that reach behind the eye. When a wall is closer than 0.17 units, the near plane moves
+towards the eye for that frame. `lgd3d_set_zbias` scales its offset with the near plane,
+so that objects keep the distance from walls they had.
+
+**Checked** with pictures from both renderers at the same place, the game's clock
+stopped: 40 random places in each of `MISS1` to `MISS6` in the emulator and 24 in
+`MISS3` on the console. 98.7-100 % of the pixels have the same value, the rest differs by
+rounding and along edges.
 
 ## Sound
 
@@ -123,6 +164,7 @@ starts 900 sounds within a minute.
 | `tools/ps3/pctests/run.sh` | tests of the aim assist's arithmetic, on the PC |
 | `tools/ps3/soundcheck.py folder` | checks the recordings `ps3_hwtest` makes of the mixer |
 | `tools/ps3/leaks.py log` | names the functions in the lists of `!leaks` |
+| `PS3_BUILD=build-profile tools/ps3/build.sh thief2` | a build that measures the parts of a frame |
 
 `tools/ps3/env.sh` explains the settings (toolchain folder, console address).
 
@@ -135,16 +177,33 @@ pad and stick movements, sound recordings (`ps3/engine/ps3_events.cpp`). Builds
 with `DARK_TEST_COMMANDS` (on by default for the PS3) also bring the player to a place,
 follow objects and send script messages (`ps3/engine/ps3_test.cpp`).
 
+`!zones 5 0.05` in a `build-profile` build measures for 5 seconds and prints a tree of
+all parts that took more than 0.05 ms per frame, with the mean and the longest frame
+next to each other. The names are the engine's own Tracy zones
+(`ps3/base/ps3_profile.h`, `ps3/profile/tracy`). `PS3_BUILD=build-profile` also makes
+`ps3.py` and `rpcs3.sh` take that build.
+
+To compare the renderers: `!cell 517976656 89 31` goes to a cell chosen by the number,
+`!clock 0` stops the game, `!shot new`, `!world 0`, `!frames 3`, `!shot old`.
+
 ## State (2027-01-01)
 
 **Runs on the console:** the training mission (`MISS1.MIS`) at 1920x1080 with
-sound. Start room: 59.9 fps, 10.8 ms of work on the PPE and 7 ms on the RSX per
-frame. Sword fight and archery in the yard: mostly 57-60 fps; single frames are
-lost when textures or sounds are loaded. Movement, bow, aim assist and the
-training's voices work; the menus with the D-pad have only been tried in the
-emulator. This is still the engine's own drawing code behind a plain RSX backend.
-The PPE needs about six times as long as the PC in the emulator, so the start of
-`MISS2.MIS` (2.9-3.5 ms there) will probably miss 60 fps (estimate, not measured).
+sound. Sword fight and archery in the yard: mostly 57-60 fps; single frames are
+lost when sounds are loaded. Movement, bow, aim assist and the training's voices
+work; the menus with the D-pad have only been tried in the emulator.
+
+Work per frame on the console, with the world renderer (in brackets: the engine's):
+
+| Place | PPE | RSX | fps |
+| --- | --- | --- | --- |
+| `MISS1`, start room | 9.1 ms (10.5) | 4.9 ms (6.7) | 59.9 |
+| `MISS1`, yard | 6.7 ms (8.2) | 4.3 ms (5.4) | 59.9 |
+| `MISS2`, start | 12.9-13.9 ms (13.6) | 8.0-8.9 ms (10.1) | 57.6-59.8 |
+| `MISS2`, start, looking back | 9.6 ms (8.9) | 3.9 ms (3.4) | 59.9 |
+
+Where the 9.1 ms go: objects 2.6 (of it lights 1.1, models 0.6, particles 0.6), HUD 1.5,
+which cells are visible 1.1, comparing the 2D canvas 1.0, world 0.1, game logic 2.4.
 
 **Aim assist** (`src/dark/bowaim.h` the arithmetic, `bowaim.cpp` the engine's
 side; settings `bow_aim_assist` 0..2 and `bow_aim_speed`):
@@ -174,6 +233,8 @@ In the emulator one shot was 0.5 ft off (23 ft away, the bow drawn by half, he t
   was hidden from the place they had reached beside it (`cAIPath::UpdateTargetEdge`).
   The sparring partner of the training mission never arrived. The unchanged engine
   does the same on the PC.
+- A transparent object switched blending off for everything drawn after it: water was
+  opaque when a flame was behind it (`rendobj.cpp`, `rq_render_queue`).
 
 **Behaviour that looks like an error but is the engine's own:** a sword that hits
 the player jerks the head in the direction of the blade (`weapreac.cpp`). If the
@@ -187,6 +248,9 @@ appear on the PC, in the same number.
   is no crash report.
 - `lfs`, `lfd`, `stfs` and `stfd` end the thread at an address that is not a
   multiple of 4; integer accesses work everywhere. The emulator hides this.
+- In video memory every access at an address that is not a multiple of its size ends
+  the thread, integer ones too. `ps3_memory.c` keeps to that when it writes there
+  (`ps3_hwtest`, command `align`).
   `PS3_BUILD=build-align tools/ps3/build.sh thief2` makes a build that prints
   such places. `MISS1.MIS` is clean, and so are the first 40 seconds of
   `MISS2.MIS` (start, running, a fight with a guard, the menu after death).
@@ -197,8 +261,7 @@ appear on the PC, in the same number.
 
 **Next**
 
-1. An own world renderer (static vertex buffers, texture and lightmap in one
-   pass, transform and lighting on the RSX), because the PPE is the narrow place.
-2. Sounds and textures read ahead by a thread of their own instead of in the game
-   thread.
+1. Objects and creatures on the RSX: fixed vertex buffers, moved and lit by vertex
+   programs.
+2. Sounds read ahead by a thread of their own instead of in the game thread.
 3. Other missions, savegames, brightness, movies.

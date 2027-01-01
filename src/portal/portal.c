@@ -16,6 +16,7 @@
 #include <string.h>
 #include <math.h>
 
+#include <tracy/TracyC.h>
 #include <lg.h>
 #include <dev2d.h>
 #include <r3d.h>
@@ -46,6 +47,9 @@
 #include <texmem.h>
 
 #include <wrdbrend.h> // to get access to cell texutre
+#ifdef DARK_PLATFORM_PS3
+#include <ps3_world.h>
+#endif
 #include <memall.h>
 #include <dbmem.h>   // must be last header! 
 
@@ -203,6 +207,7 @@ extern void duv_set_size(int x, int y);
 extern void portal_preload_lightmaps(int cell);
 extern void draw_region(int);
 extern void draw_region_lgd3d(int);
+extern void portal_finish_region(int);
 extern void draw_region_lightmap_only(int);
 extern int  pick_region(PortalCell *, int x, int y);
 extern bool portal_raycast_light(PortalCell *, Location *loc, uchar perm);
@@ -1656,6 +1661,9 @@ void portal_render_scene(Position *pos, float zoom)
 {  PROF
    Location *loc = &pos->loc;
    int cell = CellFromLoc(loc), i;
+#ifdef DARK_PLATFORM_PS3
+   BOOL ps3_world;
+#endif
 #ifdef STATS_ON
    zero_stats();
 #endif
@@ -1711,7 +1719,11 @@ void portal_render_scene(Position *pos, float zoom)
    }
 
    // do the traversal of all visible cells
-   portal_traverse_scene(cell);
+   {
+      TracyCZoneN(traverseZone, "Portal traversal", 1);
+      portal_traverse_scene(cell);
+      TracyCZoneEnd(traverseZone);
+   }
 
    if (portal_pre_draw_callback != NULL)
       portal_pre_draw_callback();
@@ -1734,6 +1746,7 @@ void portal_render_scene(Position *pos, float zoom)
      // object rendering information for now we just draw each object
      // in the first cell we encounter
 
+   TracyCZoneN(sortZone, "Cell and object order", 1);
    setup_bsp(0);
    sort_via_bsp(0, &(loc->vec), 0);
 
@@ -1772,6 +1785,7 @@ void portal_render_scene(Position *pos, float zoom)
 #ifdef STATS_ON
    stat_num_sort_ms = portal_get_time() - stat_num_sort_ms;
 #endif
+   TracyCZoneEnd(sortZone);
 
    // Now that we've explored all of the areas, we're going to draw
    // them all.  If the variable "span_clip" is set, then we're using
@@ -1783,10 +1797,18 @@ void portal_render_scene(Position *pos, float zoom)
 
    portal_mip_setup(zoom);
 
+#ifdef DARK_PLATFORM_PS3
+   ps3_world = g_lgd3d && portal_true_two_pass && portal_multitexture
+      && !punt_hardware_lighting && portal_render_back_to_front()
+      && Ps3WorldReady();
+   if (!ps3_world)
+#endif
    if ((g_lgd3d)&&(!punt_hardware_lighting)) {
+      TracyCZoneN(lightmapZone, "Lightmaps", 1);
       for (i=0; i < r_sorted_count; i++)
          portal_preload_lightmaps(active_regions[i]);
       porthw_end_frame();
+      TracyCZoneEnd(lightmapZone);
    }
 
    if (g_lgd3d && portal_fog_on) {
@@ -1804,6 +1826,16 @@ void portal_render_scene(Position *pos, float zoom)
 
 #ifdef STATS_ON
    stat_num_render_ms = portal_get_time();
+#endif
+   TracyCZoneN(polygonZone, "World polygons", 1);
+#ifdef DARK_PLATFORM_PS3
+   if (ps3_world) {
+      Ps3WorldDraw(active_regions, r_sorted_count);
+      for(i=r_sorted_count-1; i >= 0; --i) {
+         portal_finish_region(active_regions[i]);
+         free_cell(WR_CELL(active_regions[i]));
+      }
+   } else
 #endif
    if (portal_render_back_to_front()) {
       if (g_lgd3d && portal_true_two_pass) {
@@ -1868,6 +1900,7 @@ void portal_render_scene(Position *pos, float zoom)
 #ifdef STATS_ON
    stat_num_render_ms = portal_get_time() - stat_num_render_ms;
 #endif
+   TracyCZoneEnd(polygonZone);
 
 cleanup:
    if (ptsky_type == PTSKY_SPAN)
@@ -1882,8 +1915,11 @@ cleanup:
 
    g2pt_post_render_polys();
 
-   if (portal_post_render_cback)
+   if (portal_post_render_cback) {
+      TracyCZoneN(queueZone, "Object queue", 1);
       portal_post_render_cback();
+      TracyCZoneEnd(queueZone);
+   }
 
    if (g_lgd3d && portal_fog_on && portal_fog_dist)
       lgd3d_set_fog_enable(FALSE);
