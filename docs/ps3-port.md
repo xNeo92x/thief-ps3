@@ -81,7 +81,7 @@ which can cost a frame.
 ## Main memory
 
 The program itself takes 22 MB, which leaves 191 MB. In the training mission
-132 MB of them stay free. The large pieces:
+130 MB of them stay free, on the console as well. The large pieces:
 
 | What | Size |
 | --- | --- |
@@ -163,9 +163,10 @@ side; settings `bow_aim_assist` 0..2 and `bow_aim_speed`):
 - A released arrow hits at the height the sight shows, and in flight it is still
   turned by up to 6 degrees if the creature does not go on as it did.
 
-Each shot leaves a line `[aim]` in the log. In the emulator the arrows hit the
-sparring partner 0.00-0.08 ft from the point meant, in one case 0.5 ft (23 ft
-away, the bow drawn by half, he turned).
+Each shot leaves a line `[aim]` in the log. On the console the arrows hit the
+sparring partner 0.01-0.07 ft from the point meant, 23 ft away and in the sword
+fight, and after the fight the sight was still 0.1 degrees from his chest's height.
+In the emulator one shot was 0.5 ft off (23 ft away, the bow drawn by half, he turned).
 
 **Errors of the engine fixed on the way**
 
